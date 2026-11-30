@@ -49,6 +49,9 @@ installed. A test that skips itself without a package (`pytest.importorskip`) ne
 package in the job's import step, or a job that skipped it would still be green; a test
 holds the step to the suite's own list.
 
+Each merged PR also gets one line under Current state in `CLAUDE.md`, and its full record
+goes as a bullet in `docs/development-log.md`.
+
 A change that someone using the tool would notice gets a line under `Unreleased` in
 `CHANGELOG.md`. A version bump renames that section to the version and the day its release
 is published (UTC), gives each of its lines the number of the pull request that made the
