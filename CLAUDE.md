@@ -14,7 +14,7 @@ Audit analytics over general ledger data. Read this before changing anything.
 | Virtualenvs | `~/.venvs/ledgerlens` (3.9) and `~/.venvs/ledgerlens312` (3.12) — **deliberately outside iCloud**, one set per machine |
 | Python here | system 3.9.6 plus python.org **3.12.0** at `/usr/local/bin/python3.12`. Code must stay 3.9-compatible; only `mcp_server.py` needs 3.10+. pandas 2.2 or later (`ingest` imports `pandas.tseries.api.guess_datetime_format`), Streamlit 1.49 or later (`st.dataframe(width="stretch")`); CI installs the latest (pandas 2.3 on 3.9, 3.1 on 3.11 and 3.12; the venvs have 2.3 and 3.0.6), so the floors themselves are not run, and a new pandas reaches CI before the venvs |
 | CI | GitHub Actions: pytest on 3.9 / 3.11 / 3.12, each leg type-checked with mypy first and failing under a coverage floor (96% on 3.9, 97% on the others, compared to two decimals), + a detection-quality gate + a `rule-1` job (no data or secret file tracked) + a `dashboard` job (the whole suite again with every extra installed, the `app` extra among them, so with pyarrow: on 3.9 under Streamlit 1.50, the last one 3.9 can install, and on 3.12 under the newest; the test jobs install no Streamlit, which requires pyarrow, so their 3.11 and 3.12 legs stay the suite's runs on pandas 3 without pyarrow, and a step in them fails if pyarrow is there); `claude.yml` answers `@claude`; `weekly.yml` regenerates the default ledger on Mondays and opens an Issue with `ledgerlens summary`. The 3.9 jobs run on `ubuntu-24.04` (setup-python has no 3.9 for Ubuntu 26.04, `ubuntu-latest` since November 2026), the rest on `ubuntu-latest`; that holds while GitHub keeps 24.04 runners, and dropping 3.9 is the maintainer's call |
-| History | `docs/development-log.md`: every PR's full record |
+| History | `docs/development-log.md`: each change's full record since v0.3.0 |
 
 ```bash
 source ~/.venvs/ledgerlens/bin/activate && pytest -q && ruff check src tests app.py && mypy
@@ -271,8 +271,8 @@ unhelpful. Say so wherever the number is quoted.
   (checked by mypy, not collected by pytest) holds the calls a typed caller must be able to
   write. The six functions the eval's grader hashes are annotated already: do not touch
   them for typing.
-- A merged PR gets one line under Current state, and its full record goes as a bullet in
-  `docs/development-log.md`, under the release it ships in.
+- A merged PR gets one line under Current state, and its full record goes as a bullet
+  appended at the end of `docs/development-log.md` (no grouping by release).
 - A change someone using the tool would notice gets a line under `Unreleased` in
   `CHANGELOG.md`. A version bump renames that section to the version and the day its
   release is published (UTC), gives each line its PR's number, opens a new empty

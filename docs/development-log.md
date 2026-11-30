@@ -2,7 +2,7 @@
 
 This file holds the full record of each change since v0.3.0: what changed, what its reviews
 found, and what was left as it was. It was moved here from `CLAUDE.md` on the day of the
-commit that created it, and `CLAUDE.md` keeps a summary.
+commit that created it, and `CLAUDE.md` keeps a summary. New bullets are appended at the end.
 
 - **v1.2.2** is #33 to #37 (#33 `fix/narrate-validate-and-save`, squash-merged 2026-11-12 as
   `7c702e0`; #34 `fix/workpaper-cell-text`, 2026-11-15, `c5ec5d3`; #35 `ci/dashboard-tests`,
@@ -1475,4 +1475,5 @@ commit that created it, and `CLAUDE.md` keeps a summary.
   and left as it is, and `Next`. A script compared the two files against `origin/main`'s
   `CLAUDE.md` and found every bullet intact. Nothing else changed: no code, test or other
   document but a pointer in `CONTRIBUTING.md`. From here a merged PR gets one line in
-  `CLAUDE.md` and a bullet in this file. Version unchanged (1.2.2).
+  `CLAUDE.md` and a bullet appended at the end of this file, with no grouping by release.
+  Version unchanged (1.2.2).
