@@ -73,6 +73,8 @@ def test_the_readmes_first_screen_carries_the_held_out_figure(measured):
     first = README.split(" ## ", 1)[0]
     assert (f"holds {held['in_budget']} of the {held['n']} held-out entries against "
             f"{held['chance']:.2f} by chance") in first
+    assert held["in_budget"] == 6  # the sentence below says "six"
+    assert "all six of them token amounts" in first
 
 
 def test_the_tables_carry_the_measured_figures(measured):

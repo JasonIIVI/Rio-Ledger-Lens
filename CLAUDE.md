@@ -46,7 +46,7 @@ there.
 | Version | Pull requests | Tag on | Published (UTC) |
 |---|---|---|---|
 | v1.3.0 | #39, #41 to #48, and the version bump | to be recorded | 2026-12-01 |
-| v1.2.2 | #33 to #37, bump #38 | `a1bde96` | 2026-11-24 |
+| v1.2.2 | #32 to #37, bump #38 | `a1bde96` | 2026-11-24 |
 | v1.2.1 | #21 to #30, bump #31 | `589c06a` | 2026-11-11 |
 | v1.2.0 | #18 to #20 | `1f11203` | 2026-10-24 |
 | v1.1.0 | #12 to #15, #17 | `5c99403` | 2026-10-22 |
@@ -67,7 +67,8 @@ there.
 - The decision form has no preselected choice (2026-11-16).
 - CI's coverage floors are 96 on 3.9 and 97 on 3.11 and 3.12: raised once the total is
   well clear, never lowered to get a change through (2026-11-24).
-- A new pandas or numpy deprecation at our lines fails CI (the trade-off chosen in #21).
+- A deprecation warning from any library, laid at a `ledgerlens` line in `prepare`,
+  `load_labels` or `build_features`, fails CI (the trade-off chosen in #21).
 - The PyPI name `ledgerlens` is taken (2026-11-10); the distribution name is the
   maintainer's to choose.
 - A workpaper text over a cell's limit is cut with its length, not left to be cut silently
@@ -254,7 +255,8 @@ unhelpful. Say so wherever the number is quoted.
   write. The six functions the eval's grader hashes are annotated already: do not touch
   them for typing.
 - A merged PR gets one line under Current state, and its full record goes as a bullet
-  appended at the end of `docs/development-log.md` (no grouping by release).
+  appended at the end of `docs/development-log.md` (no grouping by release). At a release,
+  the "On `main` since" lines move into that release's bullet in the log.
 - A change someone using the tool would notice gets a line under `Unreleased` in
   `CHANGELOG.md`. A version bump renames that section to the version and the day its
   release is published (UTC), gives each line its PR's number, opens a new empty

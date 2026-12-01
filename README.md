@@ -12,9 +12,9 @@ analysis, and risk-scored exceptions with plain-English reasons a reviewer can a
 
 LedgerLens tests the whole population of journal entries, as the large firms' audit tools do,
 rather than a sample. It keeps two detection tiers apart, a set of deterministic rules and an
-Isolation Forest, and has Claude write advisory notes on the flags it is asked about, while a named
-person records every decision. A labelled synthetic ledger makes each number below reproducible
-with one command.
+Isolation Forest, and has Claude write advisory notes on the flagged entries it is asked about, while a named
+person records every decision. A labelled synthetic ledger makes every number below reproducible
+from the generator.
 
 The review loop on the synthetic ledger, in about twenty seconds: name the reviewer, open the
 riskiest entry, read why it was flagged, its lines and the stored note, choose Escalate with a
@@ -32,8 +32,8 @@ itself made no API call.
 - Twelve journal-entry tests, each flag carrying a written reason, with Benford's Law digit
   analysis reported beside them.
 - An Isolation Forest score, kept apart from the rule score and never blended with it.
-- Claude-written notes on the flags you ask about, an append-only review where a named
-  reviewer accepts, dismisses or escalates each flag they decide, and an Excel workpaper at
+- Claude-written notes on the flagged entries you ask about, an append-only review where a named
+  reviewer accepts, dismisses or escalates each flagged entry they review, and an Excel workpaper at
   the end.
 - Materiality bands and seeded monetary-unit or stratified samples, with a memo of how each
   selection was made.
@@ -42,7 +42,7 @@ itself made no API call.
 
 **The results, and the caveat that comes with them**
 
-On the default synthetic ledger (5,085 entries), the rule tier's precision is 0.843 and its recall 0.974. Those figures are partly circular: eight of the eleven archetypes are injected by the definition the test looks for. On a held-out ledger of archetypes no rule describes, generated once after the code was frozen, the model's budget holds 6 of the 43 held-out entries against 0.86 by chance, all six of them token amounts. [The full results and the caveat](#results-and-the-caveat-that-matters-more-than-the-results).
+On the default synthetic ledger (5,085 entries), the rule tier's precision is 0.843 and its recall 0.974. Those figures are partly circular: eight of the eleven archetypes are injected by the definition the test looks for, and the other three are not measurements of detection either. On a held-out ledger of archetypes no rule describes, generated once after the code was frozen, the model's budget (its top 2% by rank) holds 6 of the 43 held-out entries against 0.86 by chance, all six of them token amounts. [The full results and the caveat](#results-and-the-caveat-that-matters-more-than-the-results).
 
 **Contents:** [What this is](#what-this-is) · [Quickstart](#quickstart) · [The tests](#the-tests) · [Results, and the caveat that matters more than the results](#results-and-the-caveat-that-matters-more-than-the-results) · [The second tier, and what it is actually worth](#the-second-tier-and-what-it-is-actually-worth) · [The narrative layer and the human loop](#the-narrative-layer-and-the-human-loop) · [Pull a QuickBooks Online sandbox company](#pull-a-quickbooks-online-sandbox-company) · [Set a company's controls](#set-a-companys-controls) · [Select a sample](#select-a-sample) · [One page, and a weekly run](#one-page-and-a-weekly-run) · [Ask the ledger from Claude Desktop](#ask-the-ledger-from-claude-desktop) · [Design decisions](#design-decisions) · [Roadmap](#roadmap) · [Limitations](#limitations) · [Development](#development) · [License](#license)
 
