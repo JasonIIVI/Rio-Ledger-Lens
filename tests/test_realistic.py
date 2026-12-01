@@ -550,9 +550,21 @@ def test_a_range_of_one_business_day_keeps_what_fits_in_it():
 
 
 def test_a_short_range_leaves_out_what_does_not_fit_with_a_warning():
-    with pytest.warns(ActivitySkipped):
+    """1 to 10 January on the default seed: no payday (the 15th is a holiday, so the first is the
+    12th) and no close, so no accrual or reversal either; everything else fits and is there.
+
+    Every warning is recorded, not only ours: the ordinary generator warns of its own on this
+    range (no month's last three days), and pytest.warns would pass that one on to the output.
+    """
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         lines, labels, activity = generate_realistic_ledger(start=date(2024, 1, 1), end=date(2024, 1, 10))
+    said = [str(w.message) for w in caught if issubclass(w.category, ActivitySkipped)]
+    skipped = sorted(re.search(r", so no (\w+) entry was added$", note).group(1) for note in said)
+    assert skipped == sorted([PAYROLL, ALLOCATION, A.ACCRUAL, A.ACCRUAL_REVERSAL])  # each once
+    assert set(activity["activity"]) == set(RealisticActivity.ALL) - set(skipped)
     assert len(lines) and set(activity["entry_id"]) == set(lines["entry_id"])
+    assert set(labels["entry_id"]) == set(lines["entry_id"])
 
 
 def test_a_range_with_no_business_day_is_refused():
