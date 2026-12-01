@@ -84,7 +84,7 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`).
 - **Next** — in the order the maintainer set on 2026-11-16, week 8's hardening being done
   (the changelog, the MCP server's tests and a coverage floor, the type check, the
   performance pass, and the whole suite in CI with the `app` extra installed, released as
-  v1.3.0; the repository's topics are set right after it): week 7 as a separate ledger
+  v1.3.0): week 7 as a separate ledger
   (`generate --realistic`, from its own streams as the held-out ledger is, so the default
   ledger, the eval cases and the held-out measurement do not move); and publishing last,
   under another distribution name (on PyPI, `ledgerlens` has been another project's package
