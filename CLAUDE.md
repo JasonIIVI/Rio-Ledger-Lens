@@ -65,6 +65,7 @@ there.
 - #46 Run the whole suite in CI's dashboard job, with every extra installed (its own run:
   1524 passed and 1 skipped on 3.12, 1504 passed and 2 skipped on 3.9)
 - Move CLAUDE.md's history into docs/development-log.md (this file from 153 KB to 28 KB)
+- Put the README's first screen above its first section, with a re-recorded demo GIF
 
 **Decided by the maintainer, still in force:**
 
@@ -99,11 +100,7 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`).
   (`generate --realistic`, from its own streams as the held-out ledger is, so the default
   ledger, the eval cases and the held-out measurement do not move); and publishing last,
   under another distribution name (on PyPI, `ledgerlens` has been another project's package
-  since 2026-11-10). Open beyond that: re-recording
-  `docs/demo.gif` (its model scores
-  predate v1.0.0's tie fix, and since the dashboard-reads change its last frame shows what
-  that change fixed: the decision just recorded still in the form, which now clears to no
-  choice); and, unchanged,
+  since 2026-11-10). Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
   the workpaper and the MCP entry rows (the explain tool returns both); the prompt a note
