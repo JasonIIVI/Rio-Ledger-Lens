@@ -1477,3 +1477,23 @@ commit that created it, and `CLAUDE.md` keeps a summary. New bullets are appende
   document but a pointer in `CONTRIBUTING.md`. From here a merged PR gets one line in
   `CLAUDE.md` and a bullet appended at the end of this file, with no grouping by release.
   Version unchanged (1.2.2).
+- **The README's first screen and a new demo GIF (week 8, `docs/readme-first-screen`, after
+  v1.2.2)** — a visitor saw the title, four badges and "What this is", with the GIF three
+  screens down in Quickstart and the headline result further still. Everything above `## What
+  this is` is now the first screen: three sentences on what the project is, the GIF with its
+  caption, five bullets, one paragraph with the rule tier's precision and recall, the
+  circularity caveat and the held-out measurement (6 of the 43 against 0.86 by chance), and a
+  contents line linking every section. The Mermaid diagram moved to the top of `Design
+  decisions`; the ASCII diagram stays. Three tests hold it: the first screen quotes the measured
+  precision, recall and the circularity caveat and carries the GIF; every contents link reaches a
+  heading by GitHub's slug rule; and the first screen carries the held-out figures. `docs/demo.gif` was
+  recorded again on 2026-12-01 in a browser through an extension's recorder with its overlays
+  off: scripted clicks against the default synthetic ledger and a copy of the review database,
+  the reviewer `demo.reviewer`, the note on screen written by the real API on 2026-09-23, no API
+  call made. It shows the riskiest entry opened, Escalate chosen with a short note, the decision
+  recorded, the form cleared to no choice and the new row in the history (1485 x 812, 16
+  frames, about 21 seconds, 2.5 MB; the old one, 1.46 MB, predated v1.0.0's tie fix). Two
+  wording fixes from the review: the intro and the bullets no longer read as if every flag gets a
+  note and a decision (notes are written on request, and a flag may stay undecided), and `Design
+  decisions` now points at the diagram under `What this is`. No code, test or figure changed.
+  Version unchanged (1.2.2).

@@ -12,27 +12,29 @@ analysis, and risk-scored exceptions with plain-English reasons a reviewer can a
 
 LedgerLens tests the whole population of journal entries, as the large firms' audit tools do,
 rather than a sample. It keeps two detection tiers apart, a set of deterministic rules and an
-Isolation Forest, and has Claude write advisory notes while a named person decides every flag. A
-labelled synthetic ledger makes each number below reproducible with one command.
+Isolation Forest, and has Claude write advisory notes on the flags it is asked about, while a named
+person records every decision. A labelled synthetic ledger makes each number below reproducible
+with one command.
 
-The review loop on the synthetic ledger, in under half a minute: name the reviewer, open the
-riskiest entry, read why it was flagged and the note Claude wrote, record a decision, and see
-it in the append-only history.
+The review loop on the synthetic ledger, in about twenty seconds: name the reviewer, open the
+riskiest entry, read why it was flagged, its lines and the stored note, choose Escalate with a
+short note, record it, and see the new row in the append-only history.
 
 ![The dashboard: a flagged entry is opened, its note read, and a decision recorded](docs/demo.gif)
 
 The clicks were scripted (the dashboard was driven through a browser extension, and the
-reviewer is called `demo.reviewer`). The notes on screen were written by the real API on
-2026-09-23; the recording itself made no API call and ran against a copy of the review
-database.
+reviewer is called `demo.reviewer`), and it was recorded on 2026-12-01 against a copy of the
+review database. The note on screen was written by the real API on 2026-09-23; the recording
+itself made no API call.
 
 **What it does**
 
 - Twelve journal-entry tests, each flag carrying a written reason, with Benford's Law digit
   analysis reported beside them.
 - An Isolation Forest score, kept apart from the rule score and never blended with it.
-- Claude-written notes on each flag, an append-only review where a named reviewer accepts,
-  dismisses or escalates, and an Excel workpaper at the end.
+- Claude-written notes on the flags you ask about, an append-only review where a named
+  reviewer accepts, dismisses or escalates each flag they decide, and an Excel workpaper at
+  the end.
 - Materiality bands and seeded monetary-unit or stratified samples, with a memo of how each
   selection was made.
 - A QuickBooks Online (sandbox) connector, a read-only MCP server for Claude Desktop, and a
@@ -678,7 +680,7 @@ and reopen Claude Desktop:
 
 ## Design decisions
 
-The same flow, drawn more exactly, with the two ways a run is reported:
+The flow in the diagram under "What this is", drawn more exactly, with the two ways a run is reported:
 
 ```mermaid
 flowchart LR
