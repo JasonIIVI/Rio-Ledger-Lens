@@ -14,6 +14,26 @@ from ledgerlens.generate import generate_ledger
 from ledgerlens.ingest import prepare
 
 
+def pytest_configure(config):
+    """The realistic ledger is generated once, after the code is frozen, and never by a test.
+
+    Every generation builds an ``_EntryBuilder`` from its seed, and the realistic rows come from
+    ``_RealisticStreams`` built from the same seed, so the guard sits on both. It is set before
+    collection, so a test module that generates at import is caught too; a test that generates
+    in a subprocess is not (none does). It is removed in the measurement's commit, as the
+    held-out ledger's guard was.
+    """
+    from ledgerlens import generate, realistic
+
+    for cls in (generate._EntryBuilder, realistic._RealisticStreams):
+        def guarded(self, seed, _real=cls.__init__):
+            if seed == realistic.REALISTIC_SEED:
+                pytest.fail("generated with REALISTIC_SEED before the realistic measurement")
+            _real(self, seed)
+
+        cls.__init__ = guarded
+
+
 @pytest.fixture(scope="session")
 def held_out_raw():
     """The held-out ledger as measured once, from the commit tagged held-out-freeze.
