@@ -1497,3 +1497,11 @@ commit that created it, and `CLAUDE.md` keeps a summary. New bullets are appende
   note and a decision (notes are written on request, and a flag may stay undecided), and `Design
   decisions` now points at the diagram under `What this is`. No code, test or figure changed.
   Version unchanged (1.2.2).
+- **Version 1.3.0 (`release/v1.3.0`, after v1.2.2)** — the release of everything on `main`
+  since v1.2.2: #39, #41 to #48. It bumps the version in `pyproject.toml` and
+  `ledgerlens/__init__.py`, renames the changelog's `Unreleased` section to `[1.3.0] -
+  2026-12-01` with each line's PR number (a new empty `Unreleased` above it), adds the week 8
+  line's `(v1.3.0)` to the README's roadmap, and records the release in CLAUDE.md's table
+  (the tag's commit is recorded by the next PR that touches that file). No other code
+  changes. The version is the maintainer's choice: the release adds type information, so it is a
+  minor one.

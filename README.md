@@ -755,7 +755,7 @@ flowchart LR
       `summary`, the workpaper and the dashboard, never folded into the score (v1.2.0)
 - [x] **Week 8, hardening** — a changelog and issue templates, the MCP server's tests and a
       coverage floor in CI, a type check with mypy, faster `score` and `test` with outputs
-      unchanged, and the whole suite in CI with every extra installed
+      unchanged, and the whole suite in CI with every extra installed (v1.3.0)
 - [ ] **Next** — week 7's separate realistic ledger (entries of many lines, reversals,
       suspense activity) from its own random streams, so every figure above stays as
       measured; then packaging under a new distribution name

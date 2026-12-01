@@ -45,6 +45,7 @@ there.
 
 | Version | Pull requests | Tag on | Published (UTC) |
 |---|---|---|---|
+| v1.3.0 | #39, #41 to #48, and the version bump | to be recorded | 2026-12-01 |
 | v1.2.2 | #33 to #37, bump #38 | `a1bde96` | 2026-11-24 |
 | v1.2.1 | #21 to #30, bump #31 | `589c06a` | 2026-11-11 |
 | v1.2.0 | #18 to #20 | `1f11203` | 2026-10-24 |
@@ -54,18 +55,7 @@ there.
 | v0.3.1 | #3 to #5 | `23b1e83` | 2026-09-25 |
 | v0.3.0 | #2 | `7973953` | 2026-09-23 |
 
-**On `main` since v1.2.2** (the changelog's `Unreleased`; no release has been cut):
-
-- #39 Record the v1.2.2 tag in CLAUDE.md
-- #41 Add CHANGELOG.md and two issue templates
-- #42 Refuse benford --by on a column the ledger lacks in one line
-- #43 Test the MCP server's untested parts, and fail CI under a coverage floor
-- #44 Type-check the package with mypy in CI, and make it pass
-- #45 Speed up the digit-entropy feature and the duplicate test, outputs unchanged
-- #46 Run the whole suite in CI's dashboard job, with every extra installed (its own run:
-  1524 passed and 1 skipped on 3.12, 1504 passed and 2 skipped on 3.9)
-- Move CLAUDE.md's history into docs/development-log.md (this file from 153 KB to 28 KB)
-- Put the README's first screen above its first section, with a re-recorded demo GIF
+**On `main` since v1.3.0:** Nothing yet.
 
 **Decided by the maintainer, still in force:**
 
@@ -93,10 +83,8 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`).
 
 - **Next** — in the order the maintainer set on 2026-11-16, week 8's hardening being done
   (the changelog, the MCP server's tests and a coverage floor, the type check, the
-  performance pass, and the whole suite in CI with the `app` extra installed). The quick
-  wins come first (30 Nov 2026): this file lean, the README's first screen with a current
-  demo GIF, a release of the `Unreleased` changes under a version the maintainer picks, and
-  the repository's topics. Then week 7 as a separate ledger
+  performance pass, and the whole suite in CI with the `app` extra installed, released as
+  v1.3.0; the repository's topics are set right after it): week 7 as a separate ledger
   (`generate --realistic`, from its own streams as the held-out ledger is, so the default
   ledger, the eval cases and the held-out measurement do not move); and publishing last,
   under another distribution name (on PyPI, `ledgerlens` has been another project's package
@@ -107,7 +95,7 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`).
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1505 tests on 3.9 (1 skipped) / 1525 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1508 tests on 3.9 (1 skipped) / 1528 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
