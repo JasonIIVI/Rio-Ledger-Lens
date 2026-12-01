@@ -10,6 +10,42 @@ analysis, and risk-scored exceptions with plain-English reasons a reviewer can a
 
 ---
 
+LedgerLens tests the whole population of journal entries, as the large firms' audit tools do,
+rather than a sample. It keeps two detection tiers apart, a set of deterministic rules and an
+Isolation Forest, and has Claude write advisory notes while a named person decides every flag. A
+labelled synthetic ledger makes each number below reproducible with one command.
+
+The review loop on the synthetic ledger, in under half a minute: name the reviewer, open the
+riskiest entry, read why it was flagged and the note Claude wrote, record a decision, and see
+it in the append-only history.
+
+![The dashboard: a flagged entry is opened, its note read, and a decision recorded](docs/demo.gif)
+
+The clicks were scripted (the dashboard was driven through a browser extension, and the
+reviewer is called `demo.reviewer`). The notes on screen were written by the real API on
+2026-09-23; the recording itself made no API call and ran against a copy of the review
+database.
+
+**What it does**
+
+- Twelve journal-entry tests, each flag carrying a written reason, with Benford's Law digit
+  analysis reported beside them.
+- An Isolation Forest score, kept apart from the rule score and never blended with it.
+- Claude-written notes on each flag, an append-only review where a named reviewer accepts,
+  dismisses or escalates, and an Excel workpaper at the end.
+- Materiality bands and seeded monetary-unit or stratified samples, with a memo of how each
+  selection was made.
+- A QuickBooks Online (sandbox) connector, a read-only MCP server for Claude Desktop, and a
+  weekly scheduled run that opens an Issue.
+
+**The results, and the caveat that comes with them**
+
+On the default synthetic ledger (5,085 entries), the rule tier's precision is 0.843 and its recall 0.974. Those figures are partly circular: eight of the eleven archetypes are injected by the definition the test looks for. On a held-out ledger of archetypes no rule describes, generated once after the code was frozen, the model's budget holds 6 of the 43 held-out entries against 0.86 by chance, all six of them token amounts. [The full results and the caveat](#results-and-the-caveat-that-matters-more-than-the-results).
+
+**Contents:** [What this is](#what-this-is) · [Quickstart](#quickstart) · [The tests](#the-tests) · [Results, and the caveat that matters more than the results](#results-and-the-caveat-that-matters-more-than-the-results) · [The second tier, and what it is actually worth](#the-second-tier-and-what-it-is-actually-worth) · [The narrative layer and the human loop](#the-narrative-layer-and-the-human-loop) · [Pull a QuickBooks Online sandbox company](#pull-a-quickbooks-online-sandbox-company) · [Set a company's controls](#set-a-companys-controls) · [Select a sample](#select-a-sample) · [One page, and a weekly run](#one-page-and-a-weekly-run) · [Ask the ledger from Claude Desktop](#ask-the-ledger-from-claude-desktop) · [Design decisions](#design-decisions) · [Roadmap](#roadmap) · [Limitations](#limitations) · [Development](#development) · [License](#license)
+
+---
+
 ## What this is
 
 Audit software at the large firms — KPMG Clara, PwC Halo, EY Canvas, Deloitte Argus —
@@ -27,30 +63,6 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
   or QuickBooks         │                                   (Streamlit)      (advisory JSON)  (append-only)
                         │                                         └───▶ MCP server (read-only) ───▶ Claude Desktop
                         └──▶ Benford analysis ──▶ reported beside the queue (its own dashboard tab, workpaper sheet, MCP tool)
-```
-
-The same flow, drawn more exactly, with the two ways a run is reported:
-
-```mermaid
-flowchart LR
-    csv[Ledger CSV] --> ingest[Ingest and validate]
-    qbo[QuickBooks Online sandbox] -->|pull-qbo| ingest
-    ingest --> jets[12 journal-entry tests]
-    ingest --> forest[Isolation Forest]
-    ingest --> benford[Benford analysis]
-    jets --> scored[Scored entries: rule score and model score, kept apart]
-    forest --> scored
-    scored --> queue[Exception queue in the dashboard]
-    queue --> note[Claude note, advisory]
-    scored -->|narrate| note
-    note --> reviewer[Named reviewer, append-only decisions]
-    reviewer --> workpaper[Excel workpaper]
-    scored -->|report| workpaper
-    scored --> mcp[MCP server, read-only]
-    mcp --> desktop[Claude Desktop]
-    scored --> summary[summary: text, markdown, JSON]
-    summary --> issue[Weekly Issue]
-    benford --> beside[Its own dashboard tab, workpaper sheet and MCP tool]
 ```
 
 Benford analysis is reported beside the queue, not into it: no Benford statistic changes an
@@ -81,17 +93,6 @@ cp .env.example .env                                          # add ANTHROPIC_AP
 pip install -e ".[llm]" && ledgerlens narrate data/ledger.csv # Claude-written reviewer notes
 ledgerlens eval-narratives data/ledger.csv                    # grade them (docs/narrative-eval.md)
 ```
-
-The review loop on the synthetic ledger, in under half a minute: name the reviewer, open the
-riskiest entry, read why it was flagged and the note Claude wrote, record a decision, and see
-it in the append-only history.
-
-![The dashboard: a flagged entry is opened, its note read, and a decision recorded](docs/demo.gif)
-
-The clicks were scripted (the dashboard was driven through a browser extension, and the
-reviewer is called `demo.reviewer`). The notes on screen were written by the real API on
-2026-09-23; the recording itself made no API call and ran against a copy of the review
-database.
 
 ## The tests
 
@@ -677,6 +678,30 @@ and reopen Claude Desktop:
 
 ## Design decisions
 
+The same flow, drawn more exactly, with the two ways a run is reported:
+
+```mermaid
+flowchart LR
+    csv[Ledger CSV] --> ingest[Ingest and validate]
+    qbo[QuickBooks Online sandbox] -->|pull-qbo| ingest
+    ingest --> jets[12 journal-entry tests]
+    ingest --> forest[Isolation Forest]
+    ingest --> benford[Benford analysis]
+    jets --> scored[Scored entries: rule score and model score, kept apart]
+    forest --> scored
+    scored --> queue[Exception queue in the dashboard]
+    queue --> note[Claude note, advisory]
+    scored -->|narrate| note
+    note --> reviewer[Named reviewer, append-only decisions]
+    reviewer --> workpaper[Excel workpaper]
+    scored -->|report| workpaper
+    scored --> mcp[MCP server, read-only]
+    mcp --> desktop[Claude Desktop]
+    scored --> summary[summary: text, markdown, JSON]
+    summary --> issue[Weekly Issue]
+    benford --> beside[Its own dashboard tab, workpaper sheet and MCP tool]
+```
+
 - **Deterministic tier first.** Rules are cheap, explainable, and survive a reviewer
   asking "why". The ML layer is additive, and gets its own score rather than being
   blended into this one.
@@ -726,6 +751,12 @@ and reopen Claude Desktop:
       stratified sampling, seeded and repeatable, with a memo of how each selection was made
 - [x] **Week 6, second part** — each entry's materiality band beside its risk score, in `test`,
       `summary`, the workpaper and the dashboard, never folded into the score (v1.2.0)
+- [x] **Week 8, hardening** — a changelog and issue templates, the MCP server's tests and a
+      coverage floor in CI, a type check with mypy, faster `score` and `test` with outputs
+      unchanged, and the whole suite in CI with every extra installed
+- [ ] **Next** — week 7's separate realistic ledger (entries of many lines, reversals,
+      suspense activity) from its own random streams, so every figure above stays as
+      measured; then packaging under a new distribution name
 
 What each release changed, the fixes of v1.2.1 and v1.2.2 included, is summarised in
 [CHANGELOG.md](CHANGELOG.md), which links to every release's full notes.

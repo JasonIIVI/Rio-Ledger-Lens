@@ -17,7 +17,11 @@ from ledgerlens.features import FEATURE_COLUMNS
 from ledgerlens.model import combine, score_ledger
 from ledgerlens.schema import AnomalyType
 
-README = " ".join((Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8").split())
+README_PATH = Path(__file__).resolve().parents[1] / "README.md"
+README = " ".join(README_PATH.read_text(encoding="utf-8").split())
+#: What a visitor sees before the first section: the whole README is joined on whitespace, so
+#: the first heading is the first " ## ".
+FIRST_SCREEN = README.split(" ## ", 1)[0]
 
 #: The README writes small counts as words; a pinned figure has to be looked for as one.
 WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -39,6 +43,25 @@ def measured(ledger, labels):
         "tiers": evaluate.compare_tiers(combined, labels).set_index("segment"),
         "lift": evaluate.model_lift(scores, labels).set_index("top_n"),
     }
+
+
+def test_the_first_screen_quotes_the_headline_with_its_caveat(measured):
+    m = measured["metrics"]
+    circular = len(AnomalyType.ALL) - len(evaluate.NOT_DEFINITIONAL)
+    assert (f"({m['population']:,} entries), the rule tier's precision is {m['precision']:.3f} "
+            f"and its recall {m['recall']:.3f}") in FIRST_SCREEN
+    assert (f"{WORDS[circular]} of the {WORDS[len(AnomalyType.ALL)]} archetypes are injected "
+            "by the definition the test looks for") in FIRST_SCREEN
+    assert "](docs/demo.gif)" in FIRST_SCREEN
+
+
+def test_every_link_to_a_section_reaches_a_heading():
+    raw = re.sub(r"```.*?```", "", README_PATH.read_text(encoding="utf-8"), flags=re.S)
+    slugs = {re.sub(r"[^\w\- ]", "", h.strip().lower().replace("`", "")).replace(" ", "-")
+             for h in re.findall(r"^#{1,6} (.+)$", raw, flags=re.M)}
+    anchors = re.findall(r"\]\(#([^)]+)\)", raw)
+    assert anchors, "the first screen's contents list links its sections"
+    assert [a for a in anchors if a not in slugs] == []
 
 
 def test_the_results_table_is_what_the_default_ledger_measures(measured):
