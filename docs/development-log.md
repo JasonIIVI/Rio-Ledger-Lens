@@ -3,6 +3,8 @@
 This file holds the full record of each change since v0.3.0: what changed, what its reviews
 found, and what was left as it was. It was moved here from `CLAUDE.md` on the day of the
 commit that created it, and `CLAUDE.md` keeps a summary. New bullets are appended at the end.
+References inside the moved bullets to "this file", the module table or a rule number mean
+`CLAUDE.md` as it was when the bullet was written.
 
 - **v1.2.2** is #33 to #37 (#33 `fix/narrate-validate-and-save`, squash-merged 2026-11-12 as
   `7c702e0`; #34 `fix/workpaper-cell-text`, 2026-11-15, `c5ec5d3`; #35 `ci/dashboard-tests`,
@@ -1495,5 +1497,20 @@ commit that created it, and `CLAUDE.md` keeps a summary. New bullets are appende
   frames, about 21 seconds, 2.5 MB; the old one, 1.46 MB, predated v1.0.0's tie fix). Two
   wording fixes from the review: the intro and the bullets no longer read as if every flag gets a
   note and a decision (notes are written on request, and a flag may stay undecided), and `Design
-  decisions` now points at the diagram under `What this is`. No code, test or figure changed.
+  decisions` now points at the diagram under `What this is`. No code or figure changed; three tests were added.
   Version unchanged (1.2.2).
+- **Version 1.3.0 (`release/v1.3.0`, after v1.2.2)** — the release of everything on `main`
+  since v1.2.2: #39, #41 to #48, as `git log --first-parent v1.2.2..e2c4de3` gives them (#39
+  `7f276f1`, record the v1.2.2 tag in CLAUDE.md; #41 `4bb2d63`, `CHANGELOG.md` and two issue
+  templates; #42 `52a3257`, refuse `benford --by` on a column the ledger lacks in one line;
+  #43 `1d75097`, test the MCP server's untested parts and fail CI under a coverage floor; #44
+  `94fb3e2`, type-check the package with mypy in CI; #45 `ac61c0c`, speed up the digit-entropy
+  feature and the duplicate test, outputs unchanged; #46 `8174443`, run the whole suite in
+  CI's dashboard job with every extra installed; #47 `44dc466`, move CLAUDE.md's history into
+  this file; #48 `e2c4de3`, a README first screen and a demo GIF of the dashboard). It bumps the version in `pyproject.toml` and
+  `ledgerlens/__init__.py`, renames the changelog's `Unreleased` section to `[1.3.0] -
+  2026-12-01` with each line's PR number (a new empty `Unreleased` above it), adds the week 8
+  line's `(v1.3.0)` to the README's roadmap, and records the release in CLAUDE.md's table
+  (the tag's commit is recorded by the next PR that touches that file). No other code
+  changes. The version is the maintainer's choice: the release adds type information, so it is a
+  minor one.

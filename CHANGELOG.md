@@ -14,21 +14,23 @@ them together with the caveat they need.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-01
+
 ### Added
-- This changelog, and issue templates for a bug report and a feature request.
+- This changelog, and issue templates for a bug report and a feature request (#41).
 - Type information: the package ships `py.typed`, every function is annotated, and CI
   checks it with mypy. `LedgerContext.state()` gives a loaded context's state with nothing
-  left optional, and `AnomalyModel.report()` the report of a fit.
+  left optional, and `AnomalyModel.report()` the report of a fit (#44).
 
 ### Changed
 - On a ledger of about 100,000 entries, `score`, `summary` and `report` take less than half
-  the time they did, and `test` about a third less. No output changes.
+  the time they did, and `test` about a third less. No output changes (#45).
 - CI's `dashboard` job runs the whole test suite with every extra installed, on Python 3.9
-  and 3.12, where it ran the dashboard's tests and the workpaper's.
+  and 3.12, where it ran the dashboard's tests and the workpaper's (#46).
 
 ### Fixed
 - `benford --by` with a column the ledger does not have prints one `error:` line that
-  names the columns there are, where it ended in a traceback.
+  names the columns there are, where it ended in a traceback (#42).
 
 ## [1.2.2] - 2026-11-24
 
@@ -225,7 +227,8 @@ twelve journal-entry tests, Benford analysis and the evaluation harness.
 - A Streamlit review dashboard (#1).
 - An Excel workpaper (#1).
 
-[Unreleased]: https://github.com/JasonIIVI/Rio-Ledger-Lens/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/JasonIIVI/Rio-Ledger-Lens/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.3.0
 [1.2.2]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.2.2
 [1.2.1]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.2.1
 [1.2.0]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.2.0

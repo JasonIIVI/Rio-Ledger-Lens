@@ -52,6 +52,8 @@ def test_the_first_screen_quotes_the_headline_with_its_caveat(measured):
             f"and its recall {m['recall']:.3f}") in FIRST_SCREEN
     assert (f"{WORDS[circular]} of the {WORDS[len(AnomalyType.ALL)]} archetypes are injected "
             "by the definition the test looks for") in FIRST_SCREEN
+    assert "Those figures are partly circular" in FIRST_SCREEN
+    assert "and the other three are not measurements of detection either" in FIRST_SCREEN
     assert "](docs/demo.gif)" in FIRST_SCREEN
 
 
