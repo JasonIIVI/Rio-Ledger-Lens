@@ -3,7 +3,9 @@
 The recipes are developed and tested on DEV_SEEDS. REALISTIC_SEED is generated with once, after
 the code is frozen; until then a guard in conftest.py fails any test that generates with it.
 The calendar is worked out here from first principles, not through the generator's helpers, so
-an expectation cannot share a mistake with them.
+an expectation cannot share a mistake with them. Entries that belong together (an invoice and
+its payments, an accrual and its reversal, a correction's three entries) are matched by what
+their descriptions say, as a reviewer reading the ledger would match them.
 """
 
 import calendar
@@ -13,7 +15,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 import pytest
-from test_generate import DEV_SEEDS
+from conftest import DEV_SEEDS
 
 from ledgerlens import ingest, realistic
 from ledgerlens.coa import RARELY_USED
@@ -32,8 +34,23 @@ from ledgerlens.realistic import (
 )
 from ledgerlens.schema import AnomalyType, is_us_holiday
 
-ORDINARY, PAYROLL, ALLOCATION = (RealisticActivity.ORDINARY, RealisticActivity.PAYROLL,
-                                 RealisticActivity.ALLOCATION)
+A = RealisticActivity
+ORDINARY, PAYROLL, ALLOCATION = A.ORDINARY, A.PAYROLL, A.ALLOCATION
+
+#: The source each kind is posted from: the one the ordinary ledger gives the same business.
+SOURCES = {
+    A.PAYROLL: "Payroll", A.ALLOCATION: "Manual", A.SALES_INVOICE: "AR", A.VENDOR_BILL: "AP",
+    A.PARTIAL_PAYMENT: "Bank", A.ACCRUAL: "Manual", A.ACCRUAL_REVERSAL: "Manual",
+    A.CORRECTION: "Manual", A.SUSPENSE: "Manual", A.INTERCOMPANY: "Manual",
+}
+
+#: For the kinds REALISTIC_MIX counts in groups, what in an entry's description names its group.
+GROUP = {
+    A.PARTIAL_PAYMENT: r"invoice (\d+), part \d of \d$",
+    A.CORRECTION: r"\b(CS-\d{4})\b",
+    A.SUSPENSE: r"\b(SR-\d{4})\b",
+    A.INTERCOMPANY: r"\b(IC-\d{4})\b",
+}
 
 
 @pytest.fixture(scope="module")
@@ -51,6 +68,15 @@ def _of_kind(lines, activity, kind):
     return lines[lines["entry_id"].isin(activity.loc[activity["activity"] == kind, "entry_id"])]
 
 
+def _entries(rows):
+    """One row per entry, its line 1: the line that carries what the entry as a whole says."""
+    return rows[rows["line_no"] == 1].set_index("entry_id")
+
+
+def _cents(values):
+    return [round(v * 100) for v in values]
+
+
 def _business(d):
     return d.weekday() < 5 and not is_us_holiday(d)
 
@@ -62,11 +88,40 @@ def _on_or_before(d):
     return d
 
 
+def _on_or_after(d):
+    """The business day on or after ``d``."""
+    while not _business(d):
+        d += timedelta(days=1)
+    return d
+
+
+def _business_days_between(first, last):
+    """How many business days come after ``first``, up to and including ``last``."""
+    return sum(_business(first + timedelta(days=k)) for k in range(1, (last - first).days + 1))
+
+
 def _months(start, end):
     y, m = start.year, start.month
     while (y, m) <= (end.year, end.month):
         yield y, m
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+
+def _next_month(month):
+    """The first day of the month after ``month`` (a "YYYY-MM" label)."""
+    y, m = map(int, month.split("-"))
+    return date(y + 1, 1, 1) if m == 12 else date(y, m + 1, 1)
+
+
+def _month(d):
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+def _runs(lines, activity):
+    """Payroll's runs, without the monthly remittances that are typed payroll with them."""
+    payroll = _of_kind(lines, activity, PAYROLL)
+    remittances = payroll.loc[payroll["description"].str.startswith("Payroll remittance "), "entry_id"]
+    return payroll[~payroll["entry_id"].isin(remittances)]
 
 
 def test_the_measurement_seed_is_none_of_the_others():
@@ -77,9 +132,39 @@ def test_the_activity_types_and_the_mix():
     assert RealisticActivity.ALL == (
         "ordinary", "payroll", "allocation", "sales_invoice", "vendor_bill", "partial_payment",
         "accrual", "accrual_reversal", "correction", "suspense", "intercompany")
-    assert {PAYROLL, ALLOCATION} <= set(REALISTIC_MIX) and ORDINARY not in REALISTIC_MIX
-    assert list(REALISTIC_MIX) == [k for k in RealisticActivity.ALL if k in REALISTIC_MIX]
-    assert REALISTIC_MIX[PAYROLL] == 48 and REALISTIC_MIX[ALLOCATION] == 72
+    assert list(REALISTIC_MIX) == list(RealisticActivity.ALL[1:])  # every realistic kind, in order
+    assert REALISTIC_MIX == {
+        "payroll": 71, "allocation": 72, "sales_invoice": 923, "vendor_bill": 648,
+        "partial_payment": 100, "accrual": 23, "accrual_reversal": 23, "correction": 20,
+        "suspense": 48, "intercompany": 48}
+
+
+def test_every_realistic_type_appears_on_the_default_range(realistic_by_seed):
+    for _, (_, _, activity) in realistic_by_seed.items():
+        assert set(activity["activity"]) == set(RealisticActivity.ALL)
+
+
+def test_entries_average_more_than_two_lines(realistic_by_seed):
+    for _, (lines, _, _) in realistic_by_seed.items():
+        assert lines.groupby("entry_id").size().mean() > 2
+
+
+def test_the_default_range_gets_the_mix(realistic_by_seed):
+    """REALISTIC_MIX is what the default range gets: entries, or groups for the kinds built of several."""
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        first = _entries(lines)
+        kind = activity.set_index("entry_id")["activity"]
+        for k, n in REALISTIC_MIX.items():
+            ids = kind.index[kind == k]
+            if k in GROUP:
+                said = first.loc[ids, "description"].str.extract(GROUP[k])[0]
+                assert said.notna().all(), (seed, k)
+                assert said.nunique() == n, (seed, k)
+            else:
+                assert len(ids) == n, (seed, k)
+        size = lines.groupby("entry_id").size()
+        multi = int((size[size.index.isin(_added(activity))] > 2).sum())
+        assert 1_500 <= multi <= 2_500, (seed, multi)
 
 
 def test_stripping_the_realistic_entries_gives_back_the_ordinary_ledger(realistic_by_seed):
@@ -101,8 +186,7 @@ def test_the_activity_file_names_every_entry_once(realistic_by_seed):
         assert activity["entry_id"].is_unique
         assert set(activity["entry_id"]) == set(lines["entry_id"])
         assert list(activity["entry_id"]) == list(labels["entry_id"]), seed  # in the labels' order
-        assert set(activity["activity"]) <= set(RealisticActivity.ALL)
-        assert {ORDINARY, PAYROLL, ALLOCATION} <= set(activity["activity"])
+        assert set(activity["activity"]) == set(RealisticActivity.ALL)
 
 
 def test_realistic_entries_are_numbered_after_every_ordinary_entry(realistic_by_seed):
@@ -130,13 +214,15 @@ def test_realistic_entries_are_labelled_normal_and_balance(realistic_by_seed):
         assert ((dr > 0) != (cr > 0)).all()  # each line one side only
         totals = pd.DataFrame({"dr": dr, "cr": cr, "entry_id": rows["entry_id"]}).groupby("entry_id").sum()
         assert (totals["dr"] == totals["cr"]).all(), seed
+        for _, entry in rows.groupby("entry_id"):  # lines numbered 1, 2, ... with no gap
+            assert sorted(entry["line_no"]) == list(range(1, len(entry) + 1))
 
 
 def test_payroll_and_allocations_have_their_line_counts(realistic_by_seed):
     for seed, (lines, _, activity) in realistic_by_seed.items():
-        for _, run in _of_kind(lines, activity, PAYROLL).groupby("entry_id"):
+        for _, run in _runs(lines, activity).groupby("entry_id"):
             run = run.sort_values("line_no")
-            assert 8 <= len(run) <= 20
+            assert 15 <= len(run) <= 20  # seven departments' wages, taxes and six credits at least
             assert list(run["line_no"]) == list(range(1, len(run) + 1))
             debits, credits = run[run["debit"] > 0], run[run["credit"] > 0]
             assert debits["line_no"].max() < credits["line_no"].min()  # debits first
@@ -175,9 +261,211 @@ def test_payroll_runs_twice_a_month_and_allocations_close_each_month(realistic_b
     for seed, (lines, _, activity) in realistic_by_seed.items():
         posted = lines.drop_duplicates("entry_id").set_index("entry_id")["posting_date"].dt.date
         kind = activity.set_index("entry_id")["activity"]
-        assert sorted(posted[kind[kind == PAYROLL].index]) == paydays, seed
+        assert sorted(posted[_runs(lines, activity)["entry_id"].unique()]) == paydays, seed
         assert sorted(posted[kind[kind == ALLOCATION].index]) == closes, seed
-        assert len(paydays) == REALISTIC_MIX[PAYROLL] and len(closes) == REALISTIC_MIX[ALLOCATION]
+        assert len(closes) == REALISTIC_MIX[ALLOCATION]
+
+
+def test_payroll_withholdings_and_taxes_are_remitted_the_next_month(realistic_by_seed):
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        runs = _runs(lines, activity)
+        owed = (runs[runs["account_code"].isin(["2200", "2210", "2220"])]
+                .assign(month=lambda f: f["posting_date"].map(_month))
+                .groupby(["month", "account_code"])["credit"].sum())
+        payroll = _of_kind(lines, activity, PAYROLL)
+        remitted = payroll[~payroll["entry_id"].isin(runs["entry_id"])]
+        months = []
+        for _, entry in remitted.groupby("entry_id"):
+            entry = entry.sort_values("line_no")
+            month = re.match(r"Payroll remittance (\d{4}-\d{2}) - ", entry["description"].iloc[0]).group(1)
+            months.append(month)
+            assert entry["posting_date"].iloc[0].date() == _on_or_before(_next_month(month).replace(day=15))
+            pays, paid = entry.iloc[:-1], entry.iloc[-1]
+            assert paid["account_code"] == "1000" and round(paid["credit"] * 100) == round(pays["debit"].sum() * 100)
+            by_account = pays.groupby("account_code")["debit"].sum()
+            assert set(by_account.index) == {"2200", "2210", "2220"}
+            for acct, amount in by_account.items():
+                assert round(amount * 100) == round(owed[(month, acct)] * 100), (seed, month, acct)
+        # every month's payroll but the range's last is remitted, each once
+        assert sorted(months) == sorted(set(owed.index.get_level_values(0)) - {"2025-12"}), seed
+
+
+def test_sales_invoices_carry_their_tax_and_it_is_remitted_monthly(realistic_by_seed):
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        rows = _of_kind(lines, activity, A.SALES_INVOICE)
+        remittance = rows["description"].str.startswith("Sales tax remittance ")
+        tax_by_month, numbers = {}, []
+        for _, invoice in rows[~remittance].groupby("entry_id"):
+            invoice = invoice.sort_values("line_no")
+            assert 3 <= len(invoice) <= 6, seed
+            codes = list(invoice["account_code"])
+            assert codes[0] == "1200" and codes[-1] == "2300" and set(codes[1:-1]) == {"4000"}
+            sold = sum(_cents(invoice["credit"].iloc[1:-1]))
+            tax = round(invoice["credit"].iloc[-1] * 100)
+            assert tax == (sold * 7 + 50) // 100  # 7%, to the nearest cent, half up
+            assert round(invoice["debit"].iloc[0] * 100) == sold + tax
+            numbers.append(int(re.match(r"Invoice (\d+) - customer ", invoice["description"].iloc[0]).group(1)))
+            month = _month(invoice["posting_date"].iloc[0])
+            tax_by_month[month] = tax_by_month.get(month, 0) + tax
+        assert numbers and len(set(numbers)) == len(numbers), seed  # each invoice its own number
+        months = []
+        for _, entry in rows[remittance].groupby("entry_id"):
+            entry = entry.sort_values("line_no")
+            month = re.fullmatch(r"Sales tax remittance (\d{4}-\d{2})", entry["description"].iloc[0]).group(1)
+            months.append(month)
+            assert list(entry["account_code"]) == ["2300", "1000"]
+            assert _cents(entry["debit"])[0] == tax_by_month[month] == _cents(entry["credit"])[1]
+            assert entry["posting_date"].iloc[0].date() == _on_or_before(_next_month(month).replace(day=20))
+        assert months and sorted(months) == sorted(set(tax_by_month) - {"2025-12"}), seed
+
+
+def test_vendor_bills_have_three_to_six_expense_lines_and_fund_the_pools(realistic_by_seed):
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        for _, bill in _of_kind(lines, activity, A.VENDOR_BILL).groupby("entry_id"):
+            bill = bill.sort_values("line_no")
+            expenses, payable = bill.iloc[:-1], bill.iloc[-1]
+            assert 3 <= len(expenses) <= 6, seed
+            assert (expenses["account_type"] == "Expense").all() and (expenses["debit"] > 0).all()
+            assert payable["account_code"] == "2000"
+            assert round(payable["credit"] * 100) == sum(_cents(expenses["debit"]))
+        # the insurance and software allocated each month are billed in the same month, so
+        # neither pool runs negative and each comes back to zero by the month's end
+        for pool in ("6300", "6450"):
+            rows = lines[lines["account_code"] == pool]
+            assert len(rows) and set(rows["entry_id"]) <= _added(activity)
+            net = (rows["debit"] - rows["credit"]).groupby(rows["posting_date"].map(_month)).sum()
+            assert (net.abs() < 0.005).all(), (seed, pool)
+            billed = rows[rows["debit"] > 0]
+            assert set(activity.set_index("entry_id").loc[billed["entry_id"], "activity"]) == {A.VENDOR_BILL}
+
+
+def test_an_accrual_is_reversed_on_the_next_months_first_business_day(realistic_by_seed):
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        accruals = _of_kind(lines, activity, A.ACCRUAL)
+        reversals = _of_kind(lines, activity, A.ACCRUAL_REVERSAL)
+        accrued = _entries(accruals)
+        reversed_ = _entries(reversals)
+        assert len(accrued) == len(reversed_) > 0, seed
+        for entry_id, first in accrued.iterrows():
+            month = re.match(r"Accrual (\d{4}-\d{2}) - ", first["description"]).group(1)
+            assert month != "2025-12", seed  # none in the range's last month
+            assert first["posting_date"].date() == _on_or_before(_next_month(month) - timedelta(days=1))
+            assert set(accruals.loc[accruals["entry_id"] == entry_id, "account_code"]) >= {"2100"}
+            (match,) = reversed_.index[reversed_["description"].str.startswith(f"Reversal of accrual {month} - ")]
+            accrual = accruals[accruals["entry_id"] == entry_id].sort_values("line_no")
+            reversal = reversals[reversals["entry_id"] == match].sort_values("line_no")
+            assert reversal["posting_date"].iloc[0].date() == _on_or_after(_next_month(month))
+            # each line again, on the same account, with its debit and credit swapped
+            assert list(reversal["account_code"]) == list(accrual["account_code"])
+            assert _cents(reversal["debit"]) == _cents(accrual["credit"])
+            assert _cents(reversal["credit"]) == _cents(accrual["debit"])
+            assert reversed_.loc[match, "entered_at"] >= first["entered_at"]  # keyed with or after it
+
+
+def test_a_correction_is_posted_reversed_and_reposted_at_another_amount(realistic_by_seed):
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        rows = _of_kind(lines, activity, A.CORRECTION)
+        first = _entries(rows)
+        refs = first["description"].str.extract(GROUP[A.CORRECTION])[0]
+        assert len(refs) and refs.notna().all()
+        for _, ids in refs.groupby(refs):
+            assert len(ids) == 3, seed
+            trio = first.loc[ids.index]
+            said = trio["description"]
+            (posted,) = said.index[said.str.startswith("Company card statement ") & ~said.str.contains("corrected")]
+            (undone,) = said.index[said.str.startswith("Reversal of ")]
+            (again,) = said.index[said.str.contains(", as corrected")]
+            original, reversal, repost = (rows[rows["entry_id"] == e].sort_values("line_no")
+                                          for e in (posted, undone, again))
+            assert 3 <= len(original) <= 5 and original["account_code"].iloc[-1] == "1000"
+            # the reversal undoes the original line for line; the re-post has its accounts
+            assert list(reversal["account_code"]) == list(original["account_code"])
+            assert _cents(reversal["debit"]) == _cents(original["credit"])
+            assert _cents(reversal["credit"]) == _cents(original["debit"])
+            assert list(repost["account_code"]) == list(original["account_code"])
+            # at another amount: one purchase line differs, and the total with it
+            wrong, right = _cents(original["debit"].iloc[:-1]), _cents(repost["debit"].iloc[:-1])
+            assert sum(a != b for a, b in zip(wrong, right)) == 1
+            assert _cents(original["credit"])[-1] != _cents(repost["credit"])[-1]
+            # reversed and posted again together, after the original
+            day = trio.loc[posted, "posting_date"]
+            assert trio.loc[undone, "posting_date"] == trio.loc[again, "posting_date"] > day
+            assert min(trio.loc[undone, "entered_at"], trio.loc[again, "entered_at"]) >= trio.loc[posted, "entered_at"]
+
+
+def test_partial_payments_sum_to_their_invoice(realistic_by_seed):
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        invoices = _entries(_of_kind(lines, activity, A.SALES_INVOICE))
+        invoices = invoices[invoices["description"].str.startswith("Invoice ")]
+        number = invoices["description"].str.extract(r"^Invoice (\d+) - ")[0].astype(int)
+        by_number = invoices.assign(number=number.values).set_index("number")
+        payments = _of_kind(lines, activity, A.PARTIAL_PAYMENT)
+        paid = _entries(payments)
+        said = paid["description"].str.extract(r"invoice (\d+), part (\d) of (\d)$").astype(int)
+        assert len(said), seed
+        for n, parts in said.groupby(0):
+            invoice = by_number.loc[n]
+            ids = parts.sort_values(1).index
+            k = parts[2].iloc[0]
+            assert k in (2, 3) and list(parts.sort_values(1)[1]) == list(range(1, k + 1)), seed
+            amounts = [round(v * 100) for v in paid.loc[ids, "debit"]]
+            assert len(set(amounts)) == k  # unequal pieces
+            assert sum(amounts) == round(invoice["debit"] * 100), (seed, n)
+            days = list(paid.loc[ids, "posting_date"])
+            assert invoice["posting_date"] < days[0] and days == sorted(set(days))  # days apart
+            assert (paid.loc[ids, "entered_at"] >= invoice["entered_at"]).all()
+            customer = re.match(r"Invoice \d+ - customer (.+)$", invoice["description"]).group(1)
+            assert paid.loc[ids, "description"].str.contains(f"customer {customer} - ", regex=False).all()
+            for entry_id in ids:
+                entry = payments[payments["entry_id"] == entry_id].sort_values("line_no")
+                assert list(entry["account_code"]) == ["1000", "1200"]
+
+
+def test_pieces_are_drawn_again_until_they_differ():
+    """Equal pieces are rare enough that no development seed draws them, so the redraw is pinned here."""
+    class Draws:
+        def __init__(self, values):
+            self.values = list(values)
+
+        def randint(self, low, high):
+            value = self.values.pop(0)
+            assert low <= value <= high
+            return value
+
+    assert realistic._pieces(Draws([50, 30]), 100, 2) == [30, 70]  # 50 and 50 drawn again
+    assert realistic._pieces(Draws([30, 30, 20, 30]), 100, 3) == [20, 30, 50]  # 30, 30, 40 again
+    assert realistic._pieces(Draws([]), 100, 1) == [100]  # one customer takes it all
+
+
+def test_suspense_and_intercompany_clear_within_the_month(realistic_by_seed):
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        for acct in ("1900", "1950", "2950"):
+            rows = lines[lines["account_code"] == acct]
+            assert len(rows) and set(rows["entry_id"]) <= _added(activity), (seed, acct)
+            net = (rows["debit"] - rows["credit"]).groupby(rows["posting_date"].map(_month)).sum()
+            assert (net.abs() < 0.005).all(), (seed, acct)  # nothing left by any month's end
+        for kind in (A.SUSPENSE, A.INTERCOMPANY):
+            first = _entries(_of_kind(lines, activity, kind))
+            refs = first["description"].str.extract(GROUP[kind])[0]
+            for _, ids in refs.groupby(refs):
+                pair = first.loc[ids.index].sort_values(["posting_date", "entered_at"], kind="stable")
+                assert len(pair) == 2, (seed, kind)
+                parked, cleared = pair["posting_date"]
+                assert parked < cleared and _month(parked) == _month(cleared)
+                assert pair["entered_at"].iloc[1] >= pair["entered_at"].iloc[0]
+
+
+def test_some_realistic_entries_are_keyed_after_their_posting_date(realistic_by_seed):
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        entries = _entries(lines[lines["entry_id"].isin(_added(activity))])
+        keyed, posted = entries["entered_at"].dt.normalize(), entries["posting_date"]
+        late = entries[keyed > posted]
+        assert 0.07 < len(late) / len(entries) < 0.13, seed  # about one in ten
+        for _, entry in late.iterrows():
+            stamp = entry["entered_at"]
+            assert _business(stamp.date()) and 8 <= stamp.hour <= 17
+            assert 1 <= _business_days_between(entry["posting_date"].date(), stamp.date()) <= 5
+        assert (keyed >= posted).all()  # never before
 
 
 def test_realistic_entries_are_keyed_as_the_ordinary_ledger_keys(realistic_by_seed):
@@ -185,18 +473,18 @@ def test_realistic_entries_are_keyed_as_the_ordinary_ledger_keys(realistic_by_se
         rows = lines[lines["entry_id"].isin(_added(activity))]
         per_entry = rows.groupby("entry_id")[["posting_date", "entered_at", "source", "created_by"]]
         assert (per_entry.nunique() == 1).all().all(), seed  # one date, time, source, keyer an entry
-        entries = rows.drop_duplicates("entry_id").set_index("entry_id")
+        entries = _entries(rows)
         kind = activity.set_index("entry_id")["activity"].reindex(entries.index)
-        assert (entries.loc[kind == PAYROLL, "source"] == "Payroll").all()
-        assert (entries.loc[kind == ALLOCATION, "source"] == "Manual").all()
+        assert (entries["source"] == kind.map(SOURCES)).all(), seed  # one source for each kind
         assert entries["created_by"].isin(USERS).all()
         # manual entries come from an approver almost always, as the ordinary ones do
-        assert entries.loc[kind == ALLOCATION, "created_by"].isin(MANUAL_JE_APPROVERS).mean() > 0.8
+        manual = entries[entries["source"] == "Manual"]
+        assert manual["created_by"].isin(MANUAL_JE_APPROVERS).mean() > 0.8
         stamp = entries["entered_at"]
         assert stamp.dt.hour.between(8, 17).all(), seed
-        assert (stamp.dt.normalize() >= entries["posting_date"]).all()
         assert all(_business(d) for d in stamp.dt.date)
         assert all(_business(d) for d in entries["posting_date"].dt.date)
+        assert entries["posting_date"].between(pd.Timestamp(2024, 1, 1), pd.Timestamp(2025, 12, 31)).all()
 
 
 def test_realistic_activity_avoids_the_archetypes_fingerprints(realistic_by_seed):
@@ -226,9 +514,12 @@ def test_the_realistic_rows_draw_from_their_own_streams():
     pd.testing.assert_frame_equal(first, realistic_rows(0.04))
 
 
+#: What a range ending on each day lacks: no payday by the 10th (the 15th is a holiday, so January's
+#: first is the 12th), no month close by the 20th (the 31st), and so no accrual and no reversal.
 @pytest.mark.parametrize("end, lacking", [
-    (date(2024, 1, 10), {PAYROLL, ALLOCATION}),  # paid on the 12th, closed on the 31st
-    (date(2024, 1, 20), {ALLOCATION}),
+    (date(2024, 1, 10), {PAYROLL, ALLOCATION, A.ACCRUAL, A.ACCRUAL_REVERSAL}),
+    (date(2024, 1, 20), {ALLOCATION, A.ACCRUAL, A.ACCRUAL_REVERSAL}),
+    (date(2024, 1, 31), {A.ACCRUAL, A.ACCRUAL_REVERSAL}),  # a close, but no next month to reverse in
 ])
 def test_a_range_with_no_room_for_an_activity_leaves_it_out_and_says_so(end, lacking):
     start = date(2024, 1, 1)
@@ -240,8 +531,33 @@ def test_a_range_with_no_room_for_an_activity_leaves_it_out_and_says_so(end, lac
     for kind in lacking:
         (note,) = [n for n in notes if f"no {kind} entry" in n]
         assert note.startswith(f"{start}..{end} has ") and "\n" not in note
-    assert not set(activity["activity"]) & lacking
+    assert set(activity["activity"]) == set(RealisticActivity.ALL) - lacking  # the rest all there
     assert set(activity["entry_id"]) == set(lines["entry_id"])
+    assert lines["posting_date"].between(pd.Timestamp(start), pd.Timestamp(end)).all()
+
+
+def test_a_range_of_one_business_day_keeps_what_fits_in_it():
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        lines, _, activity = generate_realistic_ledger(start=date(2024, 1, 2), end=date(2024, 1, 2),
+                                                       seed=DEV_SEEDS[2])
+    skipped = {re.search(r"no (\w+) entry", str(w.message)).group(1)
+               for w in caught if issubclass(w.category, ActivitySkipped)}
+    # what needs a second day, a payday, a close or an earlier invoice is left out; the invoices
+    # and bills of the day stay
+    assert set(activity["activity"]) == {ORDINARY, A.SALES_INVOICE, A.VENDOR_BILL}
+    assert skipped == set(RealisticActivity.ALL) - {ORDINARY, A.SALES_INVOICE, A.VENDOR_BILL}
+
+
+def test_a_short_range_leaves_out_what_does_not_fit_with_a_warning():
+    with pytest.warns(ActivitySkipped):
+        lines, labels, activity = generate_realistic_ledger(start=date(2024, 1, 1), end=date(2024, 1, 10))
+    assert len(lines) and set(activity["entry_id"]) == set(lines["entry_id"])
+
+
+def test_a_range_with_no_business_day_is_refused():
+    with pytest.raises(ValueError, match="no business day"):
+        generate_realistic_ledger(start=date(2024, 1, 1), end=date(2024, 1, 1))
 
 
 def test_the_measurement_seed_is_guarded():

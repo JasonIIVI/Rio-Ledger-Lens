@@ -13,6 +13,10 @@ import pytest
 from ledgerlens.generate import generate_ledger
 from ledgerlens.ingest import prepare
 
+#: Seeds the held-out and realistic recipes may be developed and tested on: any but HELD_OUT_SEED
+#: and REALISTIC_SEED. The first is the default ledger's.
+DEV_SEEDS = (20260922, 101, 202, 303)
+
 
 def pytest_configure(config):
     """The realistic ledger is generated once, after the code is frozen, and never by a test.
