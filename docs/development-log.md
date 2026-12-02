@@ -1626,3 +1626,15 @@ References inside the moved bullets to "this file", the module table or a rule n
   gained a common pair that only the old count keeps rare and shares that differ in the last bit
   from a multiplication). `docs/methodology.md` has a section on entries of more than two lines,
   and `docs/tuning.md` a paragraph under JET-08's sweep. Version unchanged (1.3.0).
+- **The stopping-rule review (week 7, PR B, `week7/multi-line-reading`, after v1.3.0)** — every
+  test and model feature read against the design's rule (a different answer for an entry only
+  because it has more than two lines), on the realistic ledgers of the four development seeds
+  only; the measurement seed was not generated. None misreads a multi-line entry beyond JET-08
+  and the four features already fixed in this branch: nine of the twelve tests and fifteen of
+  the sixteen features read the entry; JET-05, JET-09, JET-11 and `amount_z_in_account` read
+  lines by design. A high flag rate is a finding: JET-11 flags a third of the allocations and
+  about 2.5% of the sales invoices on every seed, JET-12 a few manual entries, and the other tests
+  none of the realistic entries; changed nothing. `docs/realistic.md` holds the rule, one row per
+  test and feature, the development figures (labelled as not the measurement) and the known
+  simplifications of the realistic ledger. Two tests pin the page; no change to `src/`. Version
+  unchanged (1.3.0).

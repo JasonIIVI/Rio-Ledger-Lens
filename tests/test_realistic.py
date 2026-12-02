@@ -578,3 +578,42 @@ def test_the_measurement_seed_is_guarded():
     # the ordinary half of the measured ledger comes from the same seed
     with pytest.raises(pytest.fail.Exception, match="REALISTIC_SEED"):
         generate_ledger(start=date(2024, 1, 1), end=date(2024, 1, 31), seed=realistic.REALISTIC_SEED)
+
+
+# --- the multi-line review (docs/realistic.md) ---------------------------------------------
+
+#: The stopping rule as the design wrote it, before any flag on a realistic ledger was looked at.
+STOPPING_RULE = (
+    "a test or feature misreads an entry when it gives a different answer for that entry only "
+    "because the entry has more than two lines, for example by reading one line where its "
+    "question is about the entry. A high flag rate is a finding, not a defect, and is never a "
+    "reason to change a test."
+)
+
+
+def test_realistic_doc_lists_every_test_with_its_reading():
+    """Every test and every model feature has a row saying whether it reads the entry or lines,
+    and the stopping rule is quoted as it was written."""
+    from pathlib import Path
+
+    from ledgerlens.features import FEATURE_COLUMNS
+    from ledgerlens.jets import REGISTRY
+
+    text = (Path(__file__).resolve().parent.parent / "docs" / "realistic.md").read_text()
+    assert STOPPING_RULE in " ".join(line.lstrip("> ").strip() for line in text.splitlines())
+    rows = [line for line in text.splitlines() if line.startswith("| `")]
+    for name in [*REGISTRY, *FEATURE_COLUMNS]:
+        mine = [r for r in rows if r.startswith(f"| `{name}` |")]
+        assert len(mine) == 1, f"{name} needs exactly one row in docs/realistic.md"
+        cells = [c.strip() for c in mine[0].strip("|").split("|")]
+        assert cells[1] in ("reads the entry", "reads lines"), f"{name}: {cells[1]!r}"
+        assert cells[2] and cells[3], f"{name} needs what it does and a verdict"
+
+
+def test_realistic_doc_names_the_known_simplifications():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parent.parent / "docs" / "realistic.md").read_text()
+    for phrase in ("stay open", "never funded", "keyed after `--end`", "typed as a sales invoice",
+                   "No test or feature reads an account balance"):
+        assert phrase in text
