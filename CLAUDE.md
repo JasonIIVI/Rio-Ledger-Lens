@@ -99,7 +99,7 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`).
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1508 tests on 3.9 (1 skipped) / 1528 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1550 tests on 3.9 (1 skipped) / 1570 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
