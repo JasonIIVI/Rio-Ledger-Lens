@@ -1,0 +1,161 @@
+# The realistic ledger
+
+`ledgerlens generate --realistic` writes the ordinary ledger for a seed plus the multi-line
+activity real books hold (payroll runs, allocations, invoices with a tax line, bills, partial
+payments, accruals and their reversals, corrections, suspense and intercompany amounts), all of
+it labelled normal. This page records what was reviewed on the development seeds before the
+realistic ledger is measured.
+
+## Multi-line reading, reviewed on the development seeds
+
+Every test and model feature was read against one rule, written into the design before any flag
+on a realistic ledger was looked at:
+
+> a test or feature misreads an entry when it gives a different answer for that entry only
+> because the entry has more than two lines, for example by reading one line where its question
+> is about the entry. A high flag rate is a finding, not a defect, and is never a reason to
+> change a test. JET-07 gets no reversal-aware change: a same-amount re-post is exactly what it
+> is meant to question, and JET-09's per-line counting stays as documented.
+
+The review looked at the code of each, and at its flags on the realistic ledgers of the four
+development seeds (20260922, 101, 202 and 303) only. The measurement seed was not generated,
+here or in a test. Verdict: **no test or feature misreads a multi-line entry by that rule.**
+JET-08 and four features did before the fixes in this branch (they are marked "fixed"); the rest
+did not, and nothing was changed in this review.
+
+"Reads the entry" means the question is about the entry as a whole (its total, its accounts, its
+header); "reads lines" means the question is about a line, so an entry is judged by what its
+lines say.
+
+### The twelve tests
+
+| Test | Reads | With an entry of more than two lines | Misreads it? |
+|---|---|---|---|
+| `JET-01` | reads the entry | Its total (the larger of total debits and total credits) is tested for a round thousand. | No. The question is about the total, and a two-line entry's total is read the same way. No realistic entry was flagged on any seed. |
+| `JET-02` | reads the entry | The entry's weekend flag, from its first line (lowest `line_no`). | No. On the development seeds every line of an entry shares its posting date and entry time (checked once by a script on all four ledgers, not by a test), so the first line is the entry. |
+| `JET-03` | reads the entry | The entry's keying hour, from its first line. | No, as JET-02. |
+| `JET-04` | reads the entry | The entry's holiday flag, from its first line. | No, as JET-02. |
+| `JET-05` | reads lines | A manual credit to a revenue account, near month end, is a question about that line; the entry is flagged once, and the reason quotes the first such line. | No. The line is the question: a test builds the same revenue credit inside a two-line and a four-line entry and gets the same flag and reason. An entry that both credits and debits the same revenue account is flagged for its credit line, once; none occurred on the development seeds. No realistic entry was flagged on any seed. |
+| `JET-06` | reads the entry | Its total against the approval limit. | No. The limit is on the entry, and the total is what an approver saw. No realistic entry was flagged on any seed. |
+| `JET-07` | reads the entry | Amount, the whole set of debit accounts against the whole set of credit accounts, and the entry's description (its first line's): a re-post repeats all of them. | No. Matching on the whole entry is the question; a multi-line re-post matches itself exactly. No realistic entry was flagged on any seed. |
+| `JET-08` | reads the entry | Read by its pairs (each debit account against each credit account), flagged once when any pair is rare, the reason naming each rare pair. | Fixed. Read as one string of every account, each payroll run and allocation was a combination seen once. After the fix no realistic entry is flagged on any seed. |
+| `JET-09` | reads lines | Counts the quiet days of each account's lines, so an entry is flagged when any of its lines wakes an account. | No. Documented, and kept per line by design. Its only realistic flag on the development seeds is one intercompany entry on seed 303. |
+| `JET-10` | reads the entry | Its total debits against its total credits. | No. Balance is a property of the entry; the generator rounds the cents onto a line, so no realistic entry is unbalanced. |
+| `JET-11` | reads lines | Each line against the lines of its own account; the entry is flagged for any line over the threshold, and the reason quotes the line. | No, by design: the test's own docstring says "It judges lines". A test puts the same line in a two-line and a four-line entry of one ledger and both are flagged with the same reason. A high rate on allocations and sales invoices is a finding (below). |
+| `JET-12` | reads the entry | Source and keyer from the entry's first line against the approver list. | No. Header fields, constant across an entry's lines on the development seeds. |
+
+### The sixteen model features
+
+| Feature | Reads | With an entry of more than two lines | Misreads it? |
+|---|---|---|---|
+| `log_amount` | reads the entry | Log of the entry's total. | No. |
+| `n_lines` | reads the entry | The entry's line count: the multi-line information itself, no longer constant on the realistic ledger. | No. |
+| `hour_sin` | reads the entry | The entry's keying hour, first line. | No. |
+| `hour_cos` | reads the entry | As `hour_sin`. | No. |
+| `dow_sin` | reads the entry | The entry's weekday, first line. | No. |
+| `dow_cos` | reads the entry | As `dow_sin`. | No. |
+| `days_to_period_end` | reads the entry | Days from the posting date, first line, to month end. | No. |
+| `posting_lag_days` | reads the entry | Posting date less keying date, first line; varies on the realistic ledger and is constant on the ordinary one. | No. |
+| `account_pair_freq` | reads the entry | The share of entries holding the entry's rarest pair. | Fixed. It was the frequency of the whole account set as one string. |
+| `user_freq` | reads the entry | The keyer's frequency, first line. | No. |
+| `source_freq` | reads the entry | The source's frequency, first line. | No. |
+| `debit_account_freq` | reads the entry | The share of entries holding the entry's rarest debit account. | Fixed, as `account_pair_freq`. |
+| `credit_account_freq` | reads the entry | The share of entries holding the entry's rarest credit account. | Fixed, as `account_pair_freq`. |
+| `amount_z_in_account` | reads lines | The entry's largest line (capped at the entry's amount) against the lines of that line's account. | Fixed. It measured the entry's total against a baseline of lines. |
+| `round_1000_remainder` | reads the entry | The entry's total modulo 1,000. | No. |
+| `digit_entropy` | reads the entry | The digits of the entry's total. | No. |
+
+What the review checked, by a script run once on the four development ledgers (no test enforces it): within an entry no line differs in
+posting date, entry time, fiscal year, period, source or keyer; the lines' descriptions do differ
+(1,893 entries), which is why an entry's description is its lowest-numbered line's (JET-07 reads
+that one).
+
+### Findings that are not misreadings
+
+By the rule a high flag rate is a finding, and nothing was changed for these. On every
+development seed:
+
+- JET-11 flags about a third of the allocations (24 of 72 on each seed, on the Insurance line)
+  and about 2.5% of the sales invoices (23 or 24 of 923, on the Sales Tax Payable line, and on seed 202 once on Sales Revenue). Both
+  are lines that are large for an account the realistic activity itself draws on, and the flag
+  would be the same in a two-line entry. They are the false positives the measurement will
+  report by activity type.
+- JET-12 flags a few accruals, reversals, corrections, suspense and intercompany entries (none to 6
+  of a kind on a seed): manual entries keyed by someone outside the approver list, as ordinary manual entries
+  are.
+- JET-08, JET-07, JET-01, JET-05, JET-06 and JET-10 flag none of the realistic entries on any
+  seed, and payroll runs, vendor bills and partial payments are not flagged by any test.
+
+### Development figures
+
+The realistic activity is multi-line business a company's books hold (payroll, allocations,
+invoices, bills, payments, accruals, corrections, suspense and intercompany amounts), drawn by one
+generator. These figures are four seeds of that one generator's patterns, written for this project:
+not real books, and not the measurement. They are the four development seeds' ledgers, read while
+the fixes were developed; they say nothing about what a ledger no one has looked at will show, and
+they are not quoted anywhere else. The activity file is evaluation-only and no test reads it.
+
+| Seed | Entries | Realistic entries added | Lines per entry (whole ledger) | Lines per added entry |
+|---|---|---|---|---|
+| 20260922 | 7,342 | 2,257 | 2.82 | 4.66 |
+| 101 | 7,260 | 2,255 | 2.81 | 4.62 |
+| 202 | 7,401 | 2,266 | 2.81 | 4.63 |
+| 303 | 7,340 | 2,263 | 2.81 | 4.64 |
+
+Flagged entries by activity type, as `ledgerlens test --labels --activity` prints them (the tests
+column is the count of flagged entries per test; an entry can be flagged by more than one):
+
+| Activity | Seed | Entries | Flagged | Tests |
+|---|---|---|---|---|
+| ordinary | 20260922 | 5,085 | 91 | JET-01 11, JET-02 17, JET-03 9, JET-04 4, JET-05 9, JET-06 8, JET-07 10, JET-08 5, JET-09 4, JET-10 2, JET-11 13, JET-12 43 |
+| ordinary | 101 | 5,005 | 94 | JET-01 10, JET-02 17, JET-03 9, JET-04 4, JET-05 8, JET-06 7, JET-07 11, JET-08 10, JET-09 2, JET-10 1, JET-11 13, JET-12 42 |
+| ordinary | 202 | 5,135 | 93 | JET-01 11, JET-02 13, JET-03 9, JET-04 6, JET-05 8, JET-06 9, JET-07 10, JET-08 10, JET-09 4, JET-10 2, JET-11 19, JET-12 43 |
+| ordinary | 303 | 5,077 | 93 | JET-01 11, JET-02 14, JET-03 9, JET-04 5, JET-05 8, JET-06 10, JET-07 10, JET-08 8, JET-09 2, JET-10 2, JET-11 16, JET-12 48 |
+| payroll | all four | 71 | 0 | none |
+| allocation | 20260922 | 72 | 29 | JET-11 24, JET-12 5 |
+| allocation | 101 | 72 | 27 | JET-11 24, JET-12 5 |
+| allocation | 202 | 72 | 28 | JET-11 24, JET-12 5 |
+| allocation | 303 | 72 | 27 | JET-11 24, JET-12 4 |
+| sales_invoice | 20260922 | 923 | 23 | JET-11 23 |
+| sales_invoice | 101 | 923 | 23 | JET-11 23 |
+| sales_invoice | 202 | 923 | 24 | JET-11 24 |
+| sales_invoice | 303 | 923 | 23 | JET-11 23 |
+| vendor_bill | all four | 648 | 0 | none |
+| partial_payment | 20260922 | 245 | 0 | none |
+| partial_payment | 101 | 243 | 0 | none |
+| partial_payment | 202 | 254 | 0 | none |
+| partial_payment | 303 | 251 | 0 | none |
+| accrual | 20260922 | 23 | 0 | none |
+| accrual | 101 | 23 | 1 | JET-12 1 |
+| accrual | 202 | 23 | 1 | JET-12 1 |
+| accrual | 303 | 23 | 1 | JET-12 1 |
+| accrual_reversal | 20260922 | 23 | 3 | JET-12 3 |
+| accrual_reversal | 101 | 23 | 0 | none |
+| accrual_reversal | 202 | 23 | 1 | JET-12 1 |
+| accrual_reversal | 303 | 23 | 0 | none |
+| correction | 20260922 | 60 | 2 | JET-12 2 |
+| correction | 101 | 60 | 2 | JET-12 2 |
+| correction | 202 | 60 | 2 | JET-12 2 |
+| correction | 303 | 60 | 3 | JET-12 3 |
+| suspense | 20260922 | 96 | 6 | JET-12 6 |
+| suspense | 101 | 96 | 5 | JET-12 5 |
+| suspense | 202 | 96 | 3 | JET-12 3 |
+| suspense | 303 | 96 | 2 | JET-12 2 |
+| intercompany | 20260922 | 96 | 2 | JET-12 2 |
+| intercompany | 101 | 96 | 4 | JET-12 4 |
+| intercompany | 202 | 96 | 4 | JET-12 4 |
+| intercompany | 303 | 96 | 2 | JET-09 1, JET-12 1 |
+
+## Known simplifications of the realistic ledger
+
+Earlier reviews of the generator found these; none was changed, and none matters to a test or a
+feature, because no test or feature reads an account balance.
+
+- Invoices and bills that are not paid in pieces stay open, so receivables and payables grow over
+  the range.
+- The payroll cash account is never funded.
+- A late-keyed entry can be keyed after `--end`.
+- The sales tax remittance is typed as a sales invoice.
+
+No test or feature reads an account balance: the twelve tests read an entry's amounts, accounts
+and header, and a line's amount within its account, and the model's features read the same.

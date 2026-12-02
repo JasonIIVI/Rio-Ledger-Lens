@@ -8,6 +8,8 @@ import json
 from datetime import date
 from types import SimpleNamespace
 
+import numpy as np
+import pandas as pd
 import pytest
 
 from ledgerlens.generate import generate_ledger
@@ -52,6 +54,21 @@ def held_out_raw():
 
 
 @pytest.fixture(scope="session")
+def two_line_ledgers(ledger, held_out_raw):
+    """Every ledger a reading of multi-line entries must leave exactly as it was, prepared: the
+    default ledger, the measured held-out ledger, the held-out ledger of DEV_SEEDS[0] and the
+    ordinary ledgers of the other development seeds. Each entry in them is two lines."""
+    ledgers = {
+        "default": ledger,
+        "held-out": prepare(held_out_raw[0]),
+        f"held-out {DEV_SEEDS[0]}": prepare(generate_ledger(seed=DEV_SEEDS[0], held_out=True)[0]),
+    }
+    for seed in DEV_SEEDS[1:]:
+        ledgers[f"seed {seed}"] = prepare(generate_ledger(seed=seed)[0])
+    return ledgers
+
+
+@pytest.fixture(scope="session")
 def raw_ledger():
     return generate_ledger(start=date(2024, 1, 1), end=date(2025, 12, 31), entries_per_day=10)
 
@@ -74,6 +91,85 @@ def small_ledger():
         start=date(2024, 1, 1), end=date(2024, 3, 31), entries_per_day=6
     )
     return prepare(lines), lbl
+
+
+# --- the readings of 59b12e8 ------------------------------------------------------
+# Copies of JET-08 and the four pair and size columns as they were before entries of more than
+# two lines were read by their pairs, so the tests keep proving that every entry the new reading
+# leaves alone reads exactly as it did. Here rather than in a test module, so no test module
+# imports another.
+
+def _set_reading_of_rare_pairs(df, max_occurrences=3):
+    """JET-08 as it was at 59b12e8: an entry's whole set of debit accounts against its whole set
+    of credit accounts, as one string."""
+    debits = (df[df["debit"] > 0].groupby("entry_id")["account_code"]
+              .agg(lambda s: "|".join(sorted(set(s)))).rename("debit_accounts"))
+    credits = (df[df["credit"] > 0].groupby("entry_id")["account_code"]
+               .agg(lambda s: "|".join(sorted(set(s)))).rename("credit_accounts"))
+    pairs = pd.concat([debits, credits], axis=1).reset_index()
+    pairs["pair"] = pairs["debit_accounts"].fillna("") + ">" + pairs["credit_accounts"].fillna("")
+    counts = pairs["pair"].value_counts()
+    rare = counts[counts <= max_occurrences].index
+    hit = pairs[pairs["pair"].isin(rare)]
+    rows = [{
+        "entry_id": r.entry_id, "test_id": "JET-08", "test_name": "Rare account combination",
+        "severity": "Medium",
+        "reason": f"Debit {r.debit_accounts} / credit {r.credit_accounts} occurs only {int(counts[r.pair])} time(s) in the population. "
+                  "Understand the business purpose.",
+    } for r in hit.itertuples()]
+    return pd.DataFrame(rows, columns=["entry_id", "test_id", "test_name", "severity", "reason"])
+
+
+PAIR_AND_SIZE = ["account_pair_freq", "debit_account_freq", "credit_account_freq", "amount_z_in_account"]
+
+
+def _set_reading_of_pair_and_size(df):
+    """The four columns as build_features computed them at 59b12e8: each side's accounts as one
+    string, frequency-encoded, and the entry's total against its largest line's account."""
+    def freq_encode(series):
+        counts = series.value_counts(normalize=True)
+        return series.map(counts).astype(float).fillna(0.0)
+
+    entries = df.groupby("entry_id", as_index=False).agg(
+        total_debit=("debit", "sum"), total_credit=("credit", "sum"))
+    entries["entry_amount"] = entries[["total_debit", "total_credit"]].max(axis=1)
+    debits = (df[df["debit"] > 0].groupby("entry_id")["account_code"]
+              .agg(lambda s: "|".join(sorted(set(s)))).rename("debit_accounts"))
+    credits = (df[df["credit"] > 0].groupby("entry_id")["account_code"]
+               .agg(lambda s: "|".join(sorted(set(s)))).rename("credit_accounts"))
+    structure = pd.concat([debits, credits], axis=1).reset_index()
+    structure["account_pair"] = (
+        structure["debit_accounts"].fillna("") + ">" + structure["credit_accounts"].fillna(""))
+    work = entries.merge(structure, on="entry_id", how="left")
+    line_amounts = df[df["abs_amount"] > 0].copy()
+    line_amounts["log_amount"] = np.log10(line_amounts["abs_amount"])
+    stats = line_amounts.groupby("account_code")["log_amount"].agg(["median", "count"])
+    mad = (line_amounts.assign(dev=(line_amounts["log_amount"]
+                                    - line_amounts["account_code"].map(stats["median"])).abs())
+           .groupby("account_code")["dev"].median())
+    per_entry_account = (df.sort_values(["abs_amount", "line_no"], ascending=[False, True])
+                         .groupby("entry_id").first())
+    entry_account = per_entry_account["account_code"]
+    entry_log_amount = np.log10(entries.set_index("entry_id")["entry_amount"].clip(lower=0.01))
+    med = entry_account.map(stats["median"])
+    dev = entry_account.map(mad).replace(0, np.nan)
+    amount_z = (0.6745 * (entry_log_amount - med) / dev).fillna(0.0)
+
+    out = pd.DataFrame(index=work["entry_id"])
+    out.index.name = "entry_id"
+    out["account_pair_freq"] = freq_encode(work["account_pair"]).values
+    out["debit_account_freq"] = freq_encode(work["debit_accounts"].fillna("")).values
+    out["credit_account_freq"] = freq_encode(work["credit_accounts"].fillna("")).values
+    out["amount_z_in_account"] = amount_z.reindex(out.index).fillna(0.0).values
+    return out[PAIR_AND_SIZE].astype(float)
+
+
+@pytest.fixture(scope="session")
+def set_reading():
+    """The 59b12e8 readings: ``rare_pairs(df, max_occurrences=3)`` (JET-08's flags),
+    ``pair_and_size(df)`` (the four columns) and ``columns`` (their names)."""
+    return SimpleNamespace(rare_pairs=_set_reading_of_rare_pairs,
+                           pair_and_size=_set_reading_of_pair_and_size, columns=PAIR_AND_SIZE)
 
 
 # --- a stand-in for the Claude API --------------------------------------------

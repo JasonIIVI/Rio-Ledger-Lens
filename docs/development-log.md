@@ -1538,3 +1538,105 @@ References inside the moved bullets to "this file", the module table or a rule n
   without `--activity` every output is what it was. README, CHANGELOG and CLAUDE.md say what is
   new and that the measurement is still to come, and no figure from a realistic ledger is
   quoted anywhere. Version unchanged (1.3.0).
+- **The multi-line reading (week 7, PR B, `week7/multi-line-reading`, after v1.3.0)** — the
+  fixes for entries of more than two lines, the first part. Every synthetic ledger was two-line,
+  and there three readings gave what a question about the entry asks; on a longer entry they did
+  not. JET-08 read an entry's whole set of debit accounts against its whole set of credit
+  accounts as one string, so every payroll run and allocation was a combination seen once,
+  however common each of its pairs; the model's `account_pair_freq`, `debit_account_freq` and
+  `credit_account_freq` frequency-encoded the same strings; `amount_z_in_account` compared the
+  entry's total with a baseline of lines; and `ingest.entry_level` took an entry's description,
+  source, user, dates and times from whichever line the file listed first. Now an entry of more
+  than two lines, with an account on each side and no line carrying both a debit and a credit,
+  is read by its pairs (`jets._entry_account_pairs`: one row per distinct debit account and
+  credit account, `by_pairs` true). JET-08 counts such a pair by the entries holding it and
+  flags the entry once when any of its pairs occurs in `max_occurrences` entries or fewer (3,
+  unchanged, not swept again), the reason naming each rare pair in pair order, joined by "; ".
+  Its pair frequency is the share, among the entries holding a pair, of those holding its
+  rarest pair; each side's frequency the share of entries holding its rarest account there; and
+  `amount_z_in_account` measures its largest line, the line whose account it already used,
+  capped at the entry's amount (a negative debit or credit can make a line larger than its
+  entry: one that debits 100 and credits 150 and -50 has a line of 150 on a side whose total is
+  100). Every other entry (two lines or fewer, lines on one side only, or a line on both sides)
+  keeps every reading it had, computed as it was: JET-08's flag in the same words (a missing
+  side still printed as `<NA>`), the three frequencies by its strings over every entry, its size
+  its amount. Where an entry read by its pairs counts the entries holding a pair or an account,
+  such an entry counts once, by its string. So a two-line ledger reads as before by
+  construction. `entry_level` sorts the lines by `line_no` before grouping (stable, so a
+  repeated number keeps the file's order). JET-07 keeps `_entry_pairs`, by design. One thing
+  differs for an entry not read by pairs: JET-08's flags come in id order, where the set reading
+  put an entry with credit lines only after all the others (no ledger the generator writes has
+  one). And a file that lists an entry's lines out of `line_no` order, with lines that differ in
+  description, source, user or time, now gives the entry its line 1's (JET-07's description
+  match, the summary and the narration among the readers).
+  How it got there. The first commit read every entry with an account on each side by its pairs,
+  a two-line one included (its one pair is its set of accounts), and kept the set reading only
+  for an entry with one side. It capped the largest line because the measured held-out ledger's
+  `JE-2025-005094` (debits 164.46, credits -318.14) moved uncapped. Ruled before review: an entry
+  with one side only keeps every reading, its sides' frequencies and its size too (a two-line
+  entry of two debit lines is a two-line entry). The review (one reviewer, scratch clone) found
+  two important problems and six minor ones. Important: a two-line entry whose line carries both
+  a positive debit and a positive credit (`prepare` accepts it) was read by its pairs, which
+  changed its JET-08 reason, its size and other entries' frequencies, where comments said no
+  two-line entry could move; ruled that only an entry of more than two lines with no such line
+  is read by pairs, every other keeping the old reading in full and counting once by its
+  string, so the condition holds by construction. And the CHANGELOG and methodology said nothing
+  changes on a ledger of one-debit-one-credit entries, which a file listing lines out of order
+  contradicts; reworded. Minor: the one-sided bullet's exception (flag order); the per-entry loop
+  that built JET-08's reasons, about six times slower on a ledger where most pairs are rare (10.2
+  s against 1.7 s for 97,582 flags on 100,000 entries; now 1.3 s, the single-pair reasons built
+  for every row at once), and `_entry_pairs` computed twice by `build_features` (now once and
+  passed in); the cap's documented reason (the held-out entry takes the one-sided rule now; the
+  two-sided case above is cited) and the pair frequency's denominator; a largest-line test whose
+  eight equal lines could not tell the largest line from any other or the mean; a test module
+  importing another (the 59b12e8 copies are now a conftest fixture, `set_reading`); and the
+  flagged total's move missing from the CHANGELOG. All fixed.
+  The condition is held by tests that compare with the copies of the old code: JET-08's flags
+  at four settings and the four columns, to the last bit, on the default ledger, the measured
+  held-out ledger, the held-out ledger of the first development seed and the ordinary ledgers of
+  the other three (a session fixture, `two_line_ledgers`); and, on hand-built ledgers, every
+  entry not read by pairs (one-sided, both-columns of two and four lines, two-line) beside
+  entries that are. A scratch comparison from a worktree of `72c3570` (`test --labels --top 25
+  --out`, `score --labels --out`, `summary` in three formats and with a materiality, `report`
+  with and without the model, on the default and held-out ledgers, and `test` and `score` on
+  the four development-seed ledgers) printed the same bytes on 3.12, as the first commit's had on
+  3.9 and 3.12, and the workpapers matched cell for cell but for the time they were prepared. On
+  a ledger of 100,569 two-line entries (one run each, 3.12) `test` took 5.48 s where it took 5.46
+  s and `score` 8.97 s where it took 8.60 s, with the same bytes printed (`build_features` 1.69 s
+  against 1.61 s, JET-08 1.34 s against 1.30 s, `entry_level` 0.062 s against 0.046 s a call; the
+  first commit's figures, 5.56 s and 9.18 s against 5.41 s and 8.90 s, were single runs on that
+  ledger too, where few pairs are rare, so the loop never showed; the one-sided ruling's commit
+  took 11.50 s for `score`, computing `_entry_pairs` twice). On the recorded QuickBooks quarter
+  JET-08 flags 75 entries where it flagged 79, and 77 of the 116 entries are flagged where 81
+  were: four invoices of four or five lines are no longer flagged, every two-line entry's flag
+  is what it was, and 13 reasons changed, all on longer entries. The tier table's "rules only"
+  row reads 75 (was 79) and "neither" 39 (was 35); the model's budget holds the same two
+  entries, and other entries' model scores moved. `tests/test_cli.py` and the README pin the new
+  figures. Ten new tests (five in `test_jets.py`, four in `test_features.py`, one in
+  `test_ingest.py`): seven fail on `72c3570`, and the other three (the two equality tests and
+  the capped line) pass there, since they pin what may not move; three fail on the one-sided
+  ruling's commit (the allocation's pairs, the entries not read by pairs, the rarest pair). Mutants, one at a time on a scratch copy, each
+  killed by a named test: 14 of the first commit (one, the pairs ordered by credit account first,
+  survived the first run, and the reason test gained a case for it), eight of the one-sided
+  ruling's, and 13 of this round's (two-line entries or a both-columns line read by pairs, every
+  entry counted by holders in JET-08, a comma between pairs, only the first rare pair named,
+  other entries' pair frequency by their rarest pair, other entries counted by their accounts or
+  not at all, other entries sized by their largest line, sizing by the mean line or the first
+  line, the cap dropped, a share by the reciprocal; two survived their first run, and the tests
+  gained a common pair that only the old count keeps rare and shares that differ in the last bit
+  from a multiplication). `docs/methodology.md` has a section on entries of more than two lines,
+  and `docs/tuning.md` a paragraph under JET-08's sweep. Version unchanged (1.3.0).
+- **The stopping-rule review (week 7, PR B, `week7/multi-line-reading`, after v1.3.0)** — every
+  test and model feature read against the design's rule (a different answer for an entry only
+  because it has more than two lines), on the realistic ledgers of the four development seeds
+  only; the measurement seed was not generated. None misreads a multi-line entry beyond JET-08
+  and the four features already fixed in this branch: nine of the twelve tests and fifteen of
+  the sixteen features read the entry; JET-05, JET-09, JET-11 and `amount_z_in_account` read
+  lines by design. A high flag rate is a finding: JET-11 flags a third of the allocations and
+  about 2.5% of the sales invoices on every seed, JET-12 a few manual entries, and the other tests
+  none of the realistic entries; changed nothing. `docs/realistic.md` holds the rule, one row per
+  test and feature, the development figures (labelled as not the measurement) and the known
+  simplifications of the realistic ledger. Three tests pin the page (every verdict says no misreading or names the earlier fix; the figures carry
+  their label, caveat and four seeds) and two differential tests show JET-05 and JET-11 flag a
+  line alike in a two-line and a longer entry; no change to `src/`. Version
+  unchanged (1.3.0).

@@ -574,8 +574,16 @@ def entry_level(df: pd.DataFrame) -> pd.DataFrame:
     Several tests reason about the entry as a whole (is it balanced, what is
     its total value, which accounts does it touch) rather than about
     individual lines.
+
+    The entry's description, source, user, dates and times are its first
+    line's, and its first line is the one numbered lowest: an extract need
+    not list an entry's lines in order, and taken in file order a payroll
+    run's description could be its tenth line's.
     """
-    grouped = df.groupby("entry_id", as_index=False).agg(
+    # A stable sort, so lines that share a number keep the file's order. One key is
+    # enough: grouping keeps each entry's lines in the order they now stand.
+    ordered = df.sort_values("line_no", kind="stable")
+    grouped = ordered.groupby("entry_id", as_index=False).agg(
         posting_date=("posting_date", "first"),
         entered_at=("entered_at", "first"),
         fiscal_year=("fiscal_year", "first"),

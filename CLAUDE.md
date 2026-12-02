@@ -62,6 +62,17 @@ there.
   `test` and `score` take `--activity` to print the flags by activity type. The default and
   held-out ledgers and every output without `--activity` are unchanged; the measurement is
   still to come.
+- The multi-line reading (week 7, PR B, `week7/multi-line-reading`): an entry of more than two
+  lines, with an account on each side and no line carrying both a debit and a credit, is read
+  by its pairs (each debit account against each credit account): JET-08 counts a pair by the
+  entries holding it and flags the entry once when any pair is rare, threshold unchanged; the
+  model's pair features take its rarest pair or account and `amount_z_in_account` its largest
+  line, capped at the entry's amount. Every other entry keeps every reading it had and counts
+  once, by its string; `entry_level` takes first fields from the lowest `line_no`. Two-line
+  ledgers read as before by construction (tests compare with copies of the old code); on the
+  recorded QuickBooks quarter JET-08 flags 75 entries where it flagged 79. `docs/realistic.md`
+  reviews every test and feature against the stopping rule on the development seeds: none
+  other misreads a multi-line entry.
 
 **Decided by the maintainer, still in force:**
 
@@ -86,7 +97,9 @@ there.
 (changing it would date the published eval silently); notes stored before #25 hold the
 requested model; the CLI's own reads after its open (`narrate`, `report --db`,
 `summary --db`) are still a traceback if the file fails in between; one test runs in no CI
-job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`).
+job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`); JET-07 still
+fingerprints an entry by its whole set of accounts as one string (`jets._entry_pairs`), by
+design: a re-posted entry repeats every account, so it is not read by pairs.
 
 - **Next** — in the order the maintainer set on 2026-11-16: week 7 as a separate ledger
   (`generate --realistic`, from its own streams as the held-out ledger is, so the default
@@ -99,7 +112,7 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`).
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1550 tests on 3.9 (1 skipped) / 1570 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1565 tests on 3.9 (1 skipped) / 1585 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth

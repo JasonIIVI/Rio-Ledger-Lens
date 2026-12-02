@@ -475,7 +475,7 @@ July–September 2026). Its README says what the recording settled about Intuit'
 about the company: the thresholds were set for the synthetic generator, the approver list and
 approval limit are the synthetic company's until a controls file states the company's own, and
 there is no ground truth, so there is no precision or recall for a pull at all (`summary` says
-so in place of the numbers). In the recorded quarter 81 of the 116 entries are flagged, 79 of them
+so in place of the numbers). In the recorded quarter 77 of the 116 entries are flagged, 75 of them
 by JET-08: "rare" means an account pairing seen three times or fewer, and in a population this
 small most pairings are. All three journal entries fire JET-12, because with no controls file
 beside the pull its approver list is the synthetic company's two users rather than the
@@ -484,7 +484,10 @@ limit; with a controls file naming `qbo-user-1`, the sandbox's one user, as an a
 does (see the next section). JET-09 looks for an account quiet for more
 than 120 days, which a single quarter cannot contain. The model tier's two flagged entries are
 its 2% budget of 116, not a detection. Unlike the generator's ledger, a pull has entries of
-more than two lines (25 of the 116), which the tests read as they read any entry.
+more than two lines (25 of the 116). JET-08 reads such an entry by its pairs, each account it
+debits against each account it credits, so an invoice whose pairs are common is not rare because
+its whole set of accounts occurs once; the model tier reads its accounts the same way and sizes
+it by its largest line. An entry of two lines is read as it always was.
 
 ## Set a company's controls
 

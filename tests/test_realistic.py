@@ -578,3 +578,112 @@ def test_the_measurement_seed_is_guarded():
     # the ordinary half of the measured ledger comes from the same seed
     with pytest.raises(pytest.fail.Exception, match="REALISTIC_SEED"):
         generate_ledger(start=date(2024, 1, 1), end=date(2024, 1, 31), seed=realistic.REALISTIC_SEED)
+
+
+# --- the multi-line review (docs/realistic.md) ---------------------------------------------
+
+#: The stopping rule as the design wrote it, before any flag on a realistic ledger was looked at.
+STOPPING_RULE = (
+    "a test or feature misreads an entry when it gives a different answer for that entry only "
+    "because the entry has more than two lines, for example by reading one line where its "
+    "question is about the entry. A high flag rate is a finding, not a defect, and is never a "
+    "reason to change a test."
+)
+
+
+def _doc_text():
+    from pathlib import Path
+
+    return (Path(__file__).resolve().parent.parent / "docs" / "realistic.md").read_text()
+
+
+def test_realistic_doc_lists_every_test_with_its_reading():
+    """Every test and model feature has a row saying whether it reads the entry or lines, what it
+    does, and a verdict that is no misreading or an earlier fix; the stopping rule is quoted as
+    it was written."""
+    from ledgerlens.features import FEATURE_COLUMNS
+    from ledgerlens.jets import REGISTRY
+
+    text = _doc_text()
+    assert STOPPING_RULE in " ".join(line.lstrip("> ").strip() for line in text.splitlines())
+    rows = [line for line in text.splitlines() if line.startswith("| `")]
+    for name in [*REGISTRY, *FEATURE_COLUMNS]:
+        mine = [r for r in rows if r.startswith(f"| `{name}` |")]
+        assert len(mine) == 1, f"{name} needs exactly one row in docs/realistic.md"
+        cells = [c.strip() for c in mine[0].strip("|").split("|")]
+        assert cells[1] in ("reads the entry", "reads lines"), f"{name}: {cells[1]!r}"
+        assert cells[2], f"{name} needs what it does with an entry of more than two lines"
+        assert cells[3].startswith(("No", "Fixed")), f"{name}: verdict {cells[3]!r}"
+
+
+def test_realistic_doc_development_figures_carry_their_label_and_caveat():
+    text = _doc_text()
+    assert "\n### Development figures\n" in text
+    section = text.split("\n### Development figures\n", 1)[1].split("\n## ", 1)[0]
+    for needed in ("not the measurement", "not real books", "one generator",
+                   "written for this project"):
+        assert needed in section, f"the development figures lack {needed!r}"
+    for seed in DEV_SEEDS:
+        assert str(seed) in section, f"the development figures do not name seed {seed}"
+
+
+def test_realistic_doc_names_the_known_simplifications():
+    text = _doc_text()
+    for phrase in ("stay open", "never funded", "keyed after `--end`", "typed as a sales invoice",
+                   "No test or feature reads an account balance"):
+        assert phrase in text
+
+
+# --- JET-05 and JET-11 read a line: the same line gives the same flag in a longer entry ------
+
+
+def _small_ledger(rows):
+    """A prepared ledger from (entry id, account, account type, debit, credit) rows, manual, keyed
+    on the 30th of a month; lines numbered in order within each entry."""
+    lines, numbered = [], {}
+    for entry_id, account, kind, debit, credit in rows:
+        numbered[entry_id] = numbered.get(entry_id, 0) + 1
+        lines.append({
+            "entry_id": entry_id, "line_no": numbered[entry_id],
+            "posting_date": pd.Timestamp("2024-03-30"), "entered_at": pd.Timestamp("2024-03-29 10:00"),
+            "fiscal_year": 2024, "period": 3, "account_code": account,
+            "account_name": "Account " + account, "account_type": kind,
+            "description": "line", "debit": debit, "credit": credit,
+            "source": "Manual", "created_by": "controller",
+        })
+    return ingest.prepare(pd.DataFrame(lines))
+
+
+def test_jet05_flags_a_revenue_credit_alike_in_a_two_line_and_a_multi_line_entry():
+    from ledgerlens import jets
+
+    short = [("A", "1000", "Asset", 500.0, 0.0), ("A", "4000", "Revenue", 0.0, 500.0)]
+    long_ = [("B", "1000", "Asset", 300.0, 0.0), ("B", "1100", "Asset", 150.0, 0.0),
+             ("B", "2000", "Liability", 50.0, 0.0), ("B", "4000", "Revenue", 0.0, 500.0)]
+    flags = jets.jet_period_end_manual_revenue(_small_ledger(short + long_))
+    assert sorted(flags["entry_id"]) == ["A", "B"]
+    reasons = dict(zip(flags["entry_id"], flags["reason"]))
+    assert reasons["A"] == reasons["B"]
+    # a credit to revenue that is not the largest line, and a debit to revenue, still count once
+    mixed = [("C", "4000", "Revenue", 100.0, 0.0), ("C", "4000", "Revenue", 0.0, 500.0),
+             ("C", "1000", "Asset", 0.0, 0.0), ("C", "1100", "Asset", 0.0, 100.0),
+             ("C", "1200", "Asset", 100.0, 0.0)]
+    flags = jets.jet_period_end_manual_revenue(_small_ledger(mixed))
+    assert list(flags["entry_id"]) == ["C"]
+    assert "$500.00" in flags["reason"].iloc[0]
+
+
+def test_jet11_flags_a_line_alike_in_a_two_line_and_a_multi_line_entry():
+    from ledgerlens import jets
+
+    rows = []
+    for n in range(40):  # the account's baseline: 40 lines of 100 to 139, so the MAD is not 0
+        amount = 100.0 + n
+        rows += [(f"N{n}", "4000", "Revenue", 0.0, amount), (f"N{n}", "1000", "Asset", amount, 0.0)]
+    rows += [("BIG2", "4000", "Revenue", 0.0, 5000.0), ("BIG2", "1000", "Asset", 5000.0, 0.0)]
+    rows += [("BIG4", "4000", "Revenue", 0.0, 5000.0), ("BIG4", "1000", "Asset", 2000.0, 0.0),
+             ("BIG4", "1100", "Asset", 2000.0, 0.0), ("BIG4", "1200", "Asset", 1000.0, 0.0)]
+    flags = jets.jet_large_value_outlier(_small_ledger(rows))
+    revenue = flags[flags["reason"].str.contains("Account 4000")]  # the cash lines are judged too
+    assert sorted(revenue["entry_id"]) == ["BIG2", "BIG4"]
+    assert revenue["reason"].nunique() == 1

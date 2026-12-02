@@ -44,6 +44,28 @@ def test_entry_level_imbalance_is_signed(ledger):
     pd.testing.assert_series_equal(collapsed["imbalance"], recomputed, check_names=False)
 
 
+def test_entry_level_reads_first_fields_by_line_no(raw_ledger):
+    """An entry's description, source, user, dates and times are its first line's, and its
+    first line is the one numbered lowest, not the one the file lists first: an extract need
+    not list an entry's lines in order. Here each line of an entry says something different,
+    so the same lines in another order give the same entries only if line 1 is read."""
+    lines, _ = raw_ledger
+    part = lines[lines["entry_id"].isin(sorted(set(lines["entry_id"]))[:60])].copy()
+    second = part["line_no"] == 2
+    part["description"] = part["entry_id"] + " line " + part["line_no"].astype(str)
+    part.loc[second, "created_by"] = "second-line user"
+    part.loc[second, "source"] = "System"
+    for column, later in (("entered_at", pd.Timedelta(hours=13)), ("posting_date", pd.Timedelta(days=1))):
+        part[column] = pd.to_datetime(part[column]).where(~second, pd.to_datetime(part[column]) + later)
+    prepared = prepare(part)
+    in_order = entry_level(prepared)
+    first = prepared[prepared["line_no"] == 1].set_index("entry_id").loc[in_order["entry_id"]]
+    for column in ("description", "created_by", "source", "entered_at", "posting_date", "entered_hour"):
+        assert in_order[column].tolist() == first[column].tolist(), column
+    for order in (prepared.iloc[::-1], prepared.sample(frac=1, random_state=7)):
+        pd.testing.assert_frame_equal(entry_level(order), in_order)
+
+
 # --- ledger identity -----------------------------------------------------------
 
 
