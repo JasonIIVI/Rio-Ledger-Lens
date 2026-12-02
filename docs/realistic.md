@@ -1,10 +1,11 @@
 # The realistic ledger
 
 `ledgerlens generate --realistic` writes the ordinary ledger for a seed plus the multi-line
-activity real books hold (payroll runs, allocations, invoices with a tax line, bills, partial
-payments, accruals and their reversals, corrections, suspense and intercompany amounts), all of
-it labelled normal. This page records what was reviewed on the development seeds before the
-realistic ledger is measured.
+activity real books hold (payroll runs, allocations, invoices with a tax line, bills, the
+monthly remittances of payroll withholdings and sales tax, partial payments, accruals and their
+reversals, corrections, suspense and intercompany amounts), all of it labelled normal. This
+page records what was reviewed on the development seeds before the realistic ledger is
+measured.
 
 ## Multi-line reading, reviewed on the development seeds
 
@@ -41,7 +42,7 @@ lines say.
 | `JET-08` | reads the entry | Read by its pairs (each debit account against each credit account), flagged once when any pair is rare, the reason naming each rare pair. | Fixed. Read as one string of every account, each payroll run and allocation was a combination seen once. After the fix no realistic entry is flagged on any seed. |
 | `JET-09` | reads lines | Counts the quiet days of each account's lines, so an entry is flagged when any of its lines wakes an account. | No. Documented, and kept per line by design. Its only realistic flag on the development seeds is one intercompany entry on seed 303. |
 | `JET-10` | reads the entry | Its total debits against its total credits. | No. Balance is a property of the entry; the generator rounds the cents onto a line, so no realistic entry is unbalanced. |
-| `JET-11` | reads lines | Each line against the lines of its own account; the entry is flagged for any line over the threshold, and the reason quotes the line. | No, by design: the test's own docstring says "It judges lines". A test puts the same line in a two-line and a four-line entry of one ledger and both are flagged with the same reason. A high rate on allocations and sales invoices is a finding (below). |
+| `JET-11` | reads lines | Each line against the lines of its own account; the entry is flagged for any line over the threshold, and the reason quotes the line. | No, by design: the test's own docstring says "It judges lines". A test puts the same line in a two-line and a four-line entry of one ledger and both are flagged with the same reason. A high rate on allocations and the sales tax remittances is a finding (below). |
 | `JET-12` | reads the entry | Source and keyer from the entry's first line against the approver list. | No. Header fields, constant across an entry's lines on the development seeds. |
 
 ### The sixteen model features
@@ -76,13 +77,22 @@ By the rule a high flag rate is a finding, and nothing was changed for these. On
 development seed:
 
 - JET-11 flags about a third of the allocations (24 of 72 on each seed, on the Insurance line)
-  and about 2.5% of the sales invoices (23 or 24 of 923, on the Sales Tax Payable line, and on seed 202 once on Sales Revenue). Both
-  are lines that are large for an account the realistic activity itself draws on, and the flag
-  would be the same in a two-line entry. They are the false positives the measurement will
-  report by activity type.
-- JET-12 flags a few accruals, reversals, corrections, suspense and intercompany entries (none to 6
-  of a kind on a seed): manual entries keyed by someone outside the approver list, as ordinary manual entries
-  are.
+  and half the remittances (23 of 46 on each seed: every monthly sales tax remittance, on the
+  Sales Tax Payable line, and none of the payroll remittances); of the 900 sales invoices it
+  flags one, on seed 202, on Sales Revenue. Until the pre-freeze review this page said the 23
+  were sales invoices: the sales tax remittances were typed as invoices then, and are now a kind
+  of their own (`remittance`).
+  A development observation, not a reading of the measurement: each of these is a line large
+  for the baseline of an account the realistic activity itself draws on. An insurance
+  allocation credits a month's premium to account 6300 in one line, where the month's bill
+  debits it there in four itemised lines; a remittance debits a month's sales tax to Sales Tax
+  Payable in one line, where each invoice credits its own tax there. JET-11 judges each line
+  against its account's lines, so the same line in a two-line entry would be flagged alike (a
+  test shows it), and a remittance is two lines already. They are the false positives the
+  measurement will report by activity type.
+- JET-12 flags a few allocations (4 or 5 on each seed), accruals, reversals, corrections,
+  suspense and intercompany entries (none to 6 of a kind on a seed): manual entries keyed by
+  someone outside the approver list, as ordinary manual entries are.
 - JET-08, JET-07, JET-01, JET-05, JET-06 and JET-10 flag none of the realistic entries on any
   seed, and payroll runs, vendor bills and partial payments are not flagged by any test.
 
@@ -103,7 +113,10 @@ they are not quoted anywhere else. The activity file is evaluation-only and no t
 | 303 | 7,340 | 2,263 | 2.81 | 4.64 |
 
 Flagged entries by activity type, as `ledgerlens test --labels --activity` prints them (the tests
-column is the count of flagged entries per test; an entry can be flagged by more than one):
+column is the count of flagged entries per test; an entry can be flagged by more than one).
+Recomputed in the pre-freeze review, once the remittances were a kind of their own and an entry
+of one pair was counted by every entry holding it: the first moved the payroll, sales invoice
+and remittance rows, and the second no row:
 
 | Activity | Seed | Entries | Flagged | Tests |
 |---|---|---|---|---|
@@ -111,16 +124,17 @@ column is the count of flagged entries per test; an entry can be flagged by more
 | ordinary | 101 | 5,005 | 94 | JET-01 10, JET-02 17, JET-03 9, JET-04 4, JET-05 8, JET-06 7, JET-07 11, JET-08 10, JET-09 2, JET-10 1, JET-11 13, JET-12 42 |
 | ordinary | 202 | 5,135 | 93 | JET-01 11, JET-02 13, JET-03 9, JET-04 6, JET-05 8, JET-06 9, JET-07 10, JET-08 10, JET-09 4, JET-10 2, JET-11 19, JET-12 43 |
 | ordinary | 303 | 5,077 | 93 | JET-01 11, JET-02 14, JET-03 9, JET-04 5, JET-05 8, JET-06 10, JET-07 10, JET-08 8, JET-09 2, JET-10 2, JET-11 16, JET-12 48 |
-| payroll | all four | 71 | 0 | none |
+| payroll | all four | 48 | 0 | none |
 | allocation | 20260922 | 72 | 29 | JET-11 24, JET-12 5 |
 | allocation | 101 | 72 | 27 | JET-11 24, JET-12 5 |
 | allocation | 202 | 72 | 28 | JET-11 24, JET-12 5 |
 | allocation | 303 | 72 | 27 | JET-11 24, JET-12 4 |
-| sales_invoice | 20260922 | 923 | 23 | JET-11 23 |
-| sales_invoice | 101 | 923 | 23 | JET-11 23 |
-| sales_invoice | 202 | 923 | 24 | JET-11 24 |
-| sales_invoice | 303 | 923 | 23 | JET-11 23 |
+| sales_invoice | 20260922 | 900 | 0 | none |
+| sales_invoice | 101 | 900 | 0 | none |
+| sales_invoice | 202 | 900 | 1 | JET-11 1 |
+| sales_invoice | 303 | 900 | 0 | none |
 | vendor_bill | all four | 648 | 0 | none |
+| remittance | all four | 46 | 23 | JET-11 23 |
 | partial_payment | 20260922 | 245 | 0 | none |
 | partial_payment | 101 | 243 | 0 | none |
 | partial_payment | 202 | 254 | 0 | none |
@@ -155,7 +169,6 @@ feature, because no test or feature reads an account balance.
   the range.
 - The payroll cash account is never funded.
 - A late-keyed entry can be keyed after `--end`.
-- The sales tax remittance is typed as a sales invoice.
 
 No test or feature reads an account balance: the twelve tests read an entry's amounts, accounts
 and header, and a line's amount within its account, and the model's features read the same.
@@ -168,15 +181,17 @@ held-back seed `REALISTIC_SEED`, which is 20261202. Nothing has been generated w
 test, no command, no review. Until the measurement a guard in `tests/conftest.py` fails any
 test that generates with it, and the guard is removed in the measurement's commit. The code is
 frozen first, under the annotated tag `realistic-freeze`; after the tag no commit touches `src/`
-or `app.py` until the measurement is merged, and a defect found then is disclosed here, not
-fixed. Whatever the measurement shows, everything registered here is reported and nothing is
-regenerated.
+or `app.py` until the measurement is merged, but for the version string in
+`src/ledgerlens/__init__.py` that the measurement's own pull request raises, and a defect found
+then is disclosed here, not fixed. Whatever the measurement shows, everything registered here
+is reported and nothing is regenerated.
 
 ### The two ledgers measured
 
 Both are generated once, from the tag, into directories that git ignores (`out/` is in
 `.gitignore`; `git check-ignore -v out/realistic-measurement/M` confirms it before anything is
-written):
+written). Every command on this page is run from the root of the tag's worktree (see The
+environment), so its relative paths (`out/...`) are inside that worktree:
 
 - **The realistic ledger (M):**
   `ledgerlens generate --realistic --out-dir out/realistic-measurement/M`. It uses
@@ -236,16 +251,20 @@ Every figure below is reported whatever it is, with the ordinary ledger's beside
   positives, since every added entry is legitimate and labelled normal. Both `--activity` tables,
   of `test` and of `score`, count rule flags only: the model's flags on the added activity are
   read through the tier comparison below, never by type. The per-type counts are reported as they
-  fall, with no judgement of whether a count is high or acceptable. They are read as two kinds of
-  rule false positive, named before the measurement:
+  fall, with no judgement of whether a count is high or acceptable. They are reported as rule
+  false positives in two groups, the design's two kinds, named before the measurement by the
+  tests in them:
   - false positives from **multi-line handling**: JET-08 and JET-11.
   - false positives from **ordinary keying patterns that realistic activity has more of**:
-    JET-07, JET-12 and the time-of-keying tests (JET-02, JET-03 and JET-04). They would fire in a
-    two-line entry keyed the same way, and say nothing about multi-line reading.
-  Any other test that flags an added entry is reported under its own name and placed in neither
-  kind. A claim that a test misreads a multi-line entry needs the stopping rule's evidence
-  (the same line or entry, in two-line form, answered differently, shown by a test), never a
-  count.
+    JET-07, JET-12 and the time-of-keying tests (JET-02, JET-03 and JET-04).
+  The groups name which tests raised a flag, not why it was raised: a group's name is no claim
+  about the cause of a flag in it. A cause is claimed only with the stopping rule's evidence
+  (the same line or entry, in two-line form, answered differently, shown by a test), never from
+  a count or from the group a test sits in; without that evidence a flag is reported by its
+  test and its activity type only. Any other test that flags an added entry is reported under
+  its own name and placed in neither group. What the development seeds showed of JET-11's flags
+  (Findings that are not misreadings, above) is a development observation, not how the
+  measured flags are read.
 - **Model tier:** the tier comparison (flagged by the rules, by the model, by both, by neither)
   and lift on the realistic ledger beside the ordinary ledger's, and whether `n_lines` and
   `posting_lag_days` are still dropped as constant (the model's report lists what it drops). On
@@ -277,7 +296,9 @@ they qualify, as they do everywhere else.
 
 Everything runs in one shell, after the tag is checked out as a git worktree and
 `export PYTHONPATH=<that worktree>/src` is set (the venvs' editable install is another
-checkout's code). Before anything else the shell records, in each of the two environments, `which ledgerlens`,
+checkout's code), with the root of that worktree as the working directory: every relative path
+on this page (`out/...`) is inside it, and `git check-ignore` reads its `.gitignore`.
+Before anything else the shell records, in each of the two environments, `which ledgerlens`,
 and once `git -C <that worktree> status --porcelain` (which must print nothing) and
 `git -C <that worktree> rev-parse HEAD`; and one `python -c` line in each environment prints `ledgerlens.__file__`,
 `ledgerlens.__version__`, Python, numpy, pandas, scikit-learn and pyarrow's version. There are
@@ -291,10 +312,11 @@ chosen.
 ### After the measurement
 
 The outputs of the commands above are pasted below this registration, as printed and dated, in
-the measurement's commit, which also removes the conftest guard. The measured ledgers become
-session fixtures pinned by their digests, and a test runs the commands again and compares with
-what was printed, so a different platform reproduces the figures or fails. Nothing is tuned on
-`REALISTIC_SEED`: a threshold, a test or the generator is never changed for what it shows. A
-later change that moves the realistic figures labels the new ones "re-measured", never the
-figures measured at the freeze. The README's two-line limitation stays as written until then,
-and is rewritten once, in the release that carries the measurement.
+the measurement's commit, which also removes the conftest guard and, with it, the test of the
+guard (`test_the_measurement_seed_is_guarded` in `tests/test_realistic.py`). The measured
+ledgers become session fixtures pinned by their digests, and a test runs the commands again and
+compares with what was printed, so a different platform reproduces the figures or fails. Nothing
+is tuned on `REALISTIC_SEED`: a threshold, a test or the generator is never changed for what it
+shows. A later change that moves the realistic figures labels the new ones "re-measured", never
+the figures measured at the freeze. The README's two-line limitation stays as written until
+then, and is rewritten once, in the release that carries the measurement.

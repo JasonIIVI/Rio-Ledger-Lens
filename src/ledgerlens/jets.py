@@ -102,6 +102,18 @@ def _entry_account_pairs(df: pd.DataFrame, sides: pd.DataFrame | None = None) ->
     return pairs.sort_values(["entry_id", "pair", "debit_account", "credit_account"]).reset_index(drop=True)
 
 
+def _one_account(df: pd.DataFrame, side: str) -> pd.Index:
+    """The entries whose lines on ``side`` ("debit" or "credit") hold exactly one account.
+
+    Such a side is that account, so it is counted by every entry holding the account there,
+    and an entry with one on each side, by every entry holding its one pair: longer entries
+    included, as an entry read by its pairs is counted. Only a side of several accounts, or
+    one an entry lacks, is still counted by its whole string.
+    """
+    held = df.loc[df[side] > 0].groupby("entry_id")["account_code"].nunique()
+    return held.index[held.eq(1)]
+
+
 # --- the tests --------------------------------------------------------------
 
 
@@ -284,14 +296,20 @@ def jet_rare_account_pair(df: pd.DataFrame, max_occurrences: int = 3) -> pd.Data
     one string of all its accounts, a payroll run or an allocation was a combination
     seen once, however common each of its pairs. Such an entry is flagged once when
     any of its pairs is rare, and the reason names each rare pair. Every other entry
-    (``_entry_account_pairs`` says which) is read and counted exactly as it was: by
-    the entries whose whole sets of accounts are its own.
+    (``_entry_account_pairs`` says which) is read as it was, as one string. One with a
+    single account on each side (a two-line entry, say) is that one pair, and is counted
+    by every entry holding it, longer ones included: counted by its string it was rare
+    while longer entries held its pair. Only an entry with one side, or with several
+    accounts on a side, is counted by the entries whose whole sets of accounts are its
+    own. On a ledger of two-line entries the two counts are the same.
     """
     sides = _entry_pairs(df)
     pairs = _entry_account_pairs(df, sides)
     holders = pairs.drop_duplicates(["entry_id", "pair"])["pair"].value_counts()
     as_before = sides["pair"].value_counts()
-    n = np.where(pairs["by_pairs"].to_numpy(),
+    one_pair = (pairs["entry_id"].isin(_one_account(df, "debit"))
+                & pairs["entry_id"].isin(_one_account(df, "credit")))
+    n = np.where((pairs["by_pairs"] | one_pair).to_numpy(),
                  pairs["pair"].map(holders).fillna(0).astype("int64").to_numpy(),
                  pairs["pair"].map(as_before).fillna(0).astype("int64").to_numpy())
     rare = pairs[n <= max_occurrences].assign(n=n[n <= max_occurrences])

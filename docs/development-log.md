@@ -1633,8 +1633,10 @@ References inside the moved bullets to "this file", the module table or a rule n
   and the four features already fixed in this branch: nine of the twelve tests and fifteen of
   the sixteen features read the entry; JET-05, JET-09, JET-11 and `amount_z_in_account` read
   lines by design. A high flag rate is a finding: JET-11 flags a third of the allocations and
-  about 2.5% of the sales invoices on every seed, JET-12 a few manual entries, and the other tests
-  none of the realistic entries; changed nothing. `docs/realistic.md` holds the rule, one row per
+  23 entries typed as sales invoices on every seed (all of them the monthly sales tax
+  remittances, which this PR typed as invoices: corrected in the pre-freeze review below, where
+  they became a kind of their own), JET-12 a few manual entries, and the other tests none of the
+  realistic entries; changed nothing. `docs/realistic.md` holds the rule, one row per
   test and feature, the development figures (labelled as not the measurement) and the known
   simplifications of the realistic ledger. Three tests pin the page (every verdict says no misreading or names the earlier fix; the figures carry
   their label, caveat and four seeds) and two differential tests show JET-05 and JET-11 flag a
@@ -1651,3 +1653,77 @@ References inside the moved bullets to "this file", the module table or a rule n
   parallel of rule 10; the README's limitation points at the registration. One test,
   `test_the_registration_is_complete`, fails on the page without the section and passes with it;
   no change to `src/`. Version unchanged (1.3.0).
+- **The pre-freeze review (week 7, PR C, `week7/realistic-registration`, after v1.3.0)** — one
+  round of fixes before the `realistic-freeze` tag, after which `src/` cannot change until the
+  measurement is merged. Nine findings, each ruled on before it was fixed.
+  1. JET-08 and the pair features on a mixed ledger (important). An entry kept on the old
+  reading counted its pair by whole-account-set strings, so a two-line entry ignored the
+  longer entries holding its pair while those counted it: a hand-built two-line `1200>4000`
+  sale was flagged "occurs only 1 time(s)" while eleven entries held the pair, and on the
+  recorded QuickBooks quarter `QBO-Invoice-16` and `-34` read "occurs only 2 time(s)" where four
+  entries hold it. Ruled: an entry with one account on each side (`jets._one_account`) is
+  counted, and judged, by the pair's holders, longer entries included, and a side of one
+  account in `debit_account_freq` and `credit_account_freq` by the entries whose side holds it;
+  only a one-sided entry's pair and a side of several accounts (a two-line entry with a line on
+  both sides) keep whole-string counting. Read here: a one-sided entry's one-account side is
+  such a side too (the share of entries whose side holds it), and its missing side keeps the
+  share with none there. On a two-line ledger the holders are the whole-string count, so the
+  two equality tests against the copies of the old code pass unchanged. On the recorded quarter
+  JET-08 now flags 73 entries (75 after #52, 79 before it) and 75 of the 116 are flagged (77,
+  81): `QBO-Invoice-16` and `-34` are no longer flagged, two two-line invoices' reasons give 2
+  and 3 where they gave 1 (`-27`, `-69`), the tier table reads "rules only" 73 and "neither" 41,
+  eight two-line entries' pair frequency moved, and the model's budget holds the same two
+  entries. On the four development seeds' realistic ledgers every rule flag is what it was
+  (the whole flag frame), while `account_pair_freq` moved on 1,643 to 1,730 entries a seed
+  (1,657 on seed 101) and each side's frequency on 941 to 2,722, so the model's scores move
+  there. Three new tests: the hand-built sale and the model's shares for the same shape, both
+  failing on `b6b64e5`, and a two-line entry with a line on both sides whose whole string an
+  entry read by pairs shares, which passes there (it pins the whole-string count that stays).
+  Two mixed-ledger tests that pinned the old count were rewritten to the ruling. Mutants, one at
+  a time on a scratch copy, each killed by a named test: one-pair entries counted by their
+  string in JET-08; every entry counted by holders, in JET-08, in the pair share and in the
+  side shares; a side of any number of accounts taken as one; and the pair and the side shares
+  each by their strings again (the every-entry-by-holders mutant survived the first run, and
+  the third test was added for it). `tests/test_cli.py`, the README, the CHANGELOG (old and new
+  values) and `docs/methodology.md` say the new count.
+  2. Remittances typed as invoices and payroll (important). `realistic.py` typed the monthly
+  sales tax remittances `sales_invoice` and the payroll remittances `payroll`, and
+  `docs/realistic.md` and this log (the bullet above) called the 23 JET-11 flags on them
+  sales invoices. Now `RealisticActivity.REMITTANCE` (`remittance`), placed in `ALL` after the
+  documents whose liabilities it pays and before the partial payments; `REALISTIC_MIX` gives
+  payroll 48, sales invoices 900 and remittances 46; a remittance is posted from the source of
+  the kind it pays (`_post`'s `pays`), and the recipes are run in `_RECIPES`' order, the order
+  they always ran in. Only the label moved: on seeds 101 and 202 the generated ledger's digest,
+  its lines and labels written as CSV, and the activity file's entry ids are what they were. A
+  range that ends before a month's remittance falls due leaves it owed, with no warning, as
+  before. `test_remittances_are_their_own_kind` is new and the realistic tests that read
+  remittances read them by their kind; mutants (either remittance typed as before, a
+  remittance keyed as a manual entry, the kind placed after the partial payments, the recipes
+  run in another order) are each killed by a named test.
+  3. The registration's grouping of JET-11 (important). The registration filed JET-11 under
+  "multi-line handling" while the findings said its flags would be the same in a two-line
+  entry. Kept the design's two groups and their tests; the registration now says plainly that
+  a group names which tests raised a flag, not why, and that a cause is claimed only with the
+  stopping rule's evidence; the development seeds' JET-11 flags (the insurance allocations'
+  credit against account 6300's itemised bill lines, and the sales tax remittances) are recorded
+  as a development observation. `test_the_registration_is_complete` pins the new sentences.
+  4 to 8 (minor). Rule 11, in CLAUDE.md and the registration, excepts the version string the
+  measurement's pull request raises in `src/ledgerlens/__init__.py`; the registration says the
+  measurement's commit deletes `test_the_measurement_seed_is_guarded` with the guard, and that
+  every command runs from the root of the tag's worktree; the README says the measurement is
+  registered; the JET-12 finding names the allocations (4 or 5 on each seed).
+  9. A dress rehearsal (recommendation, ruled in).
+  `test_a_rehearsal_of_the_measurement_prints_what_it_printed_on_a_mac` generates the realistic
+  ledger of development seed 101 over the default range through the CLI and pins its
+  `ledger_digest`, the activity file's sha256, and the sha256 of the exact text `test` and
+  `score` print with `--labels` and `--activity`, run in process as `tests/test_limitations.py`
+  runs the held-out measurement; the values were computed on the Mac in both venvs, which
+  printed the same bytes, and CI's Linux jobs run it on every push, so a tie ordered
+  differently there shows before the freeze. The default range takes under two seconds.
+  The development figures in `docs/realistic.md` were recomputed from the four development
+  seeds: item 2 moves the payroll, sales invoice and remittance rows, item 1 no row. From a
+  worktree of `6174a46`, `test --labels --top 25 --out`, `score --labels --out`, `summary` in
+  three formats and without labels, and `report` with and without the model, on the default
+  and held-out ledgers, printed the same bytes as this branch on 3.9 and 3.12 (the output
+  folder's name aside), the generated CSVs were identical, and the workpapers matched cell for
+  cell. Version unchanged (1.3.0).

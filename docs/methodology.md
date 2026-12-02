@@ -71,11 +71,11 @@ of more than two lines, with an account on each side and no line that carries bo
 a credit, is read by its pairs; every other entry keeps the reading it had.
 
 - **JET-08** reads such an entry by its account pairs, each account it debits against each
-  account it credits. A pair's count is the number of entries that hold it, each entry not read
-  by pairs holding its whole string once, and the entry is flagged once when any of its pairs
-  occurs in three entries or fewer, its reason naming each rare pair. Read as one string of all
-  its accounts, every payroll run and allocation was a combination seen once, however common
-  each of its pairs. The threshold (`max_occurrences`, 3) is unchanged and was not tuned again
+  account it credits. A pair's count is the number of entries that hold it, longer entries
+  included, each entry not read by pairs holding its whole string once, and the entry is
+  flagged once when any of its pairs occurs in three entries or fewer, its reason naming each
+  rare pair. Read as one string of all its accounts, every payroll run and allocation was a
+  combination seen once, however common each of its pairs. The threshold (`max_occurrences`, 3) is unchanged and was not tuned again
   (`docs/tuning.md`). JET-07 still matches a duplicate on the whole set of accounts: a
   re-posted entry repeats all of them.
 - **The model tier** reads the same pairs. `account_pair_freq` is the share of the entries
@@ -87,14 +87,21 @@ a credit, is read by its pairs; every other entry keeps the reading it had.
   credit can make a line larger than its entry: an entry that debits 100 and credits 150 and
   -50 has a line of 150 on a side whose total is 100.
 - **Every other entry** (two lines or fewer, lines on one side only, or a line that carries
-  both a debit and a credit) keeps every reading it had: JET-08 and `account_pair_freq` read
-  its whole set of debit accounts against its whole set of credit accounts as one string,
-  counted by the entries whose sets are the same; each side's frequency is the share of
-  entries whose accounts there are the same set (for a side it lacks, the share with none
-  there); and it is sized at its amount. Where an entry read by its pairs counts the entries
-  holding a pair or an account, it counts once, by its string. One thing differs: JET-08's
-  flags come in id order, where the set reading put an entry with credit lines only after all
-  the others, and the workpaper's All flags sheet lists them in that order.
+  both a debit and a credit) keeps the reading it had: its whole set of debit accounts against
+  its whole set of credit accounts, one string for each side, and it is sized at its amount.
+  Where a side holds one account, that side is the account, and an entry with one account on
+  each side (a two-line entry, say) is that one pair: it is counted as an entry read by its
+  pairs is, by every entry holding the pair or the account, longer entries included. Counted by
+  its string, such an entry was rare while longer entries held its pair (a two-line sale of the
+  pair ten three-line invoices hold was a pairing seen once). Only a side of several accounts,
+  or one the entry lacks, is still counted by the entries whose set there is the same (for a
+  side it lacks, the share with none there), and so is the pair of an entry with such a side:
+  JET-08 and `account_pair_freq` read it as one string, counted by the entries whose sets are
+  the same. Where an entry read by its pairs counts the entries holding a pair or an account,
+  such an entry counts once, by its string. On a ledger of two-line entries the two counts are
+  the same. One thing differs: JET-08's flags come in id order, where the set reading put an
+  entry with credit lines only after all the others, and the workpaper's All flags sheet lists
+  them in that order.
 - **An entry's description, source, user, dates and times** are its first line's, the one
   numbered lowest, whatever order the file lists its lines in.
 

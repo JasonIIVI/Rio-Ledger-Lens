@@ -76,9 +76,16 @@ there.
 - The registration of the realistic measurement (week 7, PR C, `week7/realistic-registration`):
   `docs/realistic.md` says, before anything is measured, which two ledgers are measured on
   `REALISTIC_SEED` (the realistic ledger and the ordinary one of the same seed), the commands,
-  every figure reported and how each is read (false positives of two kinds on the realistic
-  activity), the environment and the caveat; rule 11 below protects it. Nothing has been
-  generated with the seed.
+  every figure reported and how each is read (false positives in two groups on the realistic
+  activity, a group naming which tests raised a flag, not why), the environment and the caveat;
+  rule 11 below protects it. Nothing has been generated with the seed. With it, the pre-freeze
+  review's code changes: JET-08 and the model's pair features count an entry with one account
+  on each side by every entry holding its pair, longer entries included, and a side of one
+  account by every entry holding it there (on the recorded QuickBooks quarter JET-08 now flags
+  73 entries, 75 of the 116 flagged); the monthly payroll and sales tax remittances are their
+  own activity kind (`remittance`), with no generated line or label changed; and a test
+  rehearses the measurement's `test` and `score` on a development seed's realistic ledger, so
+  CI's Linux jobs show any difference before the freeze.
 
 **Decided by the maintainer, still in force:**
 
@@ -120,7 +127,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1566 tests on 3.9 (1 skipped) / 1586 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1571 tests on 3.9 (1 skipped) / 1591 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
@@ -236,9 +243,10 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
     realistic one and the ordinary one) is generated once, from the tag, and nothing is tuned
     on the seed. Before the measurement no test generates with that seed (a conftest guard,
     removed with it). After the tag no commit touches `src/` or `app.py` until the measurement
-    is merged; a defect found then is disclosed in `docs/realistic.md`, not fixed. What is
-    reported is registered there first. A later change that moves the realistic figures labels
-    the new ones "re-measured".
+    is merged, but for the version string in `src/ledgerlens/__init__.py` that the
+    measurement's own pull request raises; a defect found then is disclosed in
+    `docs/realistic.md`, not fixed. What is reported is registered there first. A later change
+    that moves the realistic figures labels the new ones "re-measured".
 
 ## The honest framing of the results
 

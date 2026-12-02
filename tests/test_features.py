@@ -241,14 +241,39 @@ def test_a_line_larger_than_its_entry_is_sized_at_the_entry(set_reading):
         _z_of(100.0, [1.0, 2.0, 3.0, np.log10(150.0)]))
 
 
+def test_an_entry_of_one_pair_is_counted_with_the_longer_entries_holding_it(set_reading):
+    """The model reads a pair and an account as JET-08 counts a pair: by every entry holding it,
+    longer entries included. SALE, two lines, debits 1200 and credits 4000; ten invoices of three
+    lines hold the same pair (and 1200>2300), and four cash sales of two lines credit 4000 too.
+    Its pair is held by eleven of the fifteen entries, its debit account by eleven and its credit
+    account by all fifteen; counted by its strings, as before, the pair was seen once and 4000
+    alone on the credit side five times. A share is a count divided by a number of entries."""
+    invoices = [(f"INV{n}", ("1200", 107.0, 0.0), ("4000", 0.0, 100.0), ("2300", 0.0, 7.0))
+                for n in range(10)]
+    rows = (_two_line_entries([("SALE", "1200", "4000", 50.0)]
+                              + [(f"CASH{n}", "1000", "4000", 20.0 + n) for n in range(4)])
+            + [line for entry_id, *lines in invoices for line in _entry(entry_id, *lines)])
+    tiny = _ledger(rows)
+    X, old = build_features(tiny), set_reading.pair_and_size(tiny)
+    n = 15
+    assert (X.loc["SALE", "account_pair_freq"], old.loc["SALE", "account_pair_freq"]) == (11 / n, 1 / n)
+    assert X.loc["SALE", "debit_account_freq"] == old.loc["SALE", "debit_account_freq"] == 11 / n
+    assert (X.loc["SALE", "credit_account_freq"], old.loc["SALE", "credit_account_freq"]) == (15 / n, 5 / n)
+    # the cash sales' pair only they hold, as before; their credit account is held by all fifteen
+    assert X.loc["CASH0", "account_pair_freq"] == old.loc["CASH0", "account_pair_freq"] == 4 / n
+    assert (X.loc["CASH0", "credit_account_freq"], old.loc["CASH0", "credit_account_freq"]) == (15 / n, 5 / n)
+    assert X.loc["SALE", "amount_z_in_account"] == old.loc["SALE", "amount_z_in_account"]  # sized as it was
+
+
 def test_a_multi_line_entry_is_read_by_its_rarest_pair_and_accounts(set_reading):
     """Each debit account an entry of more than two lines touches against each credit account
     is a pair. Its pair frequency is the share of entries holding its rarest pair, and each
     side's the share of entries holding its rarest account there, where every other entry counts
     once, by its string. Each share is a count divided by a number of entries, to the last bit
-    (5/12 is not 5 x 1/12 in a float). Every other entry keeps the reading it had: a two-line
-    entry, one with one side only (a side with no account: the share of entries with none
-    there), and one of no debit and no credit, which holds no pair at all and scores 0."""
+    (5/12 is not 5 x 1/12 in a float). A two-line entry, one pair and one account on each side,
+    is counted the same way, by every entry holding them, ALLOC included. An entry with one side
+    only (a side with no account: the share of entries with none there) and one of no debit and
+    no credit, which holds no pair at all and scores 0, keep the reading they had."""
     rows = (_two_line_entries([(f"A{n}", "6000", "1300", 100.0) for n in range(5)]
                               + [(f"B{n}", "6100", "1300", 100.0) for n in range(4)])
             + _entry("ALLOC", ("1300", 0.0, 600.0), ("6000", 300.0, 0.0), ("6100", 300.0, 0.0))
@@ -268,13 +293,19 @@ def test_a_multi_line_entry_is_read_by_its_rarest_pair_and_accounts(set_reading)
         5 / entries, 2 / entries)
     # credits: 1300 in ten entries
     assert X.loc["ALLOC", "credit_account_freq"] == 10 / entries
-    for entry_id in sorted(set(X.index) - {"ALLOC"}):  # everything else, as before
+    for entry_id in ("ONLY", "ZERO"):  # one side only, and no side: as before
         for column in ("account_pair_freq", "debit_account_freq", "credit_account_freq"):
             assert X.loc[entry_id, column] == old.loc[entry_id, column], (entry_id, column)
-    # which, for the record: the A entries' pair "6000>1300" is held by the five of them alone
-    # (ALLOC's string is another), ONLY's by it alone, and ZERO holds none
-    assert [X.loc[e, "account_pair_freq"] for e in ("A0", "B0", "ONLY", "ZERO")] == [
-        5 / holding_a_pair, 4 / holding_a_pair, 1 / holding_a_pair, 0.0]
-    assert [X.loc[e, "debit_account_freq"] for e in ("A0", "ONLY", "ZERO")] == [
-        5 / entries, 2 / entries, 1 / entries]  # ONLY's set of debit accounts is ALLOC's too
+    # which, for the record: ONLY's pair is its string, held by it alone, and ZERO holds none;
+    # ONLY's set of debit accounts is ALLOC's too, and ZERO alone has no debit
+    assert [X.loc[e, "account_pair_freq"] for e in ("ONLY", "ZERO")] == [1 / holding_a_pair, 0.0]
+    assert [X.loc[e, "debit_account_freq"] for e in ("ONLY", "ZERO")] == [2 / entries, 1 / entries]
     assert [X.loc[e, "credit_account_freq"] for e in ("ONLY", "ZERO")] == [2 / entries, 2 / entries]
+    # the two-line entries are counted with ALLOC: 6000>1300 and 6000 by six, 6100>1300 and 6100
+    # by five, 1300 by ten; by their strings ALLOC's whole sets were another, so one fewer
+    for entry_id, held_pair, held_debit in (("A0", 6, 6), ("B0", 5, 5)):
+        assert (X.loc[entry_id, "account_pair_freq"], old.loc[entry_id, "account_pair_freq"]) == (
+            held_pair / holding_a_pair, (held_pair - 1) / holding_a_pair)
+        assert (X.loc[entry_id, "debit_account_freq"], old.loc[entry_id, "debit_account_freq"]) == (
+            held_debit / entries, (held_debit - 1) / entries)
+        assert X.loc[entry_id, "credit_account_freq"] == old.loc[entry_id, "credit_account_freq"] == 10 / entries

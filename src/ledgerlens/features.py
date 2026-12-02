@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from .ingest import entry_level
-from .jets import _entry_account_pairs, _entry_pairs, _stacked
+from .jets import _entry_account_pairs, _entry_pairs, _one_account, _stacked
 
 #: Column order is fixed so a fitted model always sees the same matrix.
 FEATURE_COLUMNS = (
@@ -113,19 +113,25 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     # account, counting each entry not read by pairs once, by its string.
     #
     # Every other entry (two lines or fewer, lines on one side only, or a line carrying both a
-    # debit and a credit: ``_entry_account_pairs`` says which) keeps the reading it had in full,
-    # computed as it was: its sides and its pair as strings, frequency-encoded over every entry.
-    # So a two-line entry's values are what they were to the last bit, by construction.
+    # debit and a credit: ``_entry_account_pairs`` says which) keeps its sides and its pair as
+    # strings. A side of one account is that account, and a pair of two such sides that pair,
+    # so they are counted as JET-08 counts them, by every entry holding them, longer entries
+    # included. Only a side of several accounts or none, and the pair of such an entry, is
+    # frequency-encoded as it was, by the entries with the same string. On a ledger of
+    # two-line entries the two counts are the same, so the values are what they were to the
+    # last bit (the same integers, divided by the same number of entries).
     sides = _entry_pairs(df)
     pairs = _entry_account_pairs(df, sides).drop_duplicates(["entry_id", "pair"])
     paired = pairs.loc[pairs["by_pairs"], "entry_id"].unique()
     by_pairs = ids.isin(paired).to_numpy()
+    one = {side: ids.isin(_one_account(df, side)).to_numpy() for side in ("debit", "credit")}
     sides = sides.set_index("entry_id")
     # A share is a count of entries divided by a number of entries, the division
     # value_counts(normalize=True) makes. The pair's is of the entries that hold one (an entry
     # of no debit and no credit holds none), as the encoding of the pair string's was.
     rarest_pair = _rarest(pairs, "pair").reindex(ids).to_numpy(dtype=float) / len(sides)
-    pair_freq = np.where(by_pairs, rarest_pair, _freq_encode(sides["pair"].reindex(ids)).to_numpy(dtype=float))
+    pair_freq = np.where(by_pairs | (one["debit"] & one["credit"]), rarest_pair,
+                         _freq_encode(sides["pair"].reindex(ids)).to_numpy(dtype=float))
     side_freq: dict[str, np.ndarray] = {}
     for side in ("debit", "credit"):
         as_sets = sides[f"{side}_accounts"]
@@ -135,7 +141,7 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
         held = _stacked(held, others.rename("value").reset_index())
         rarest = _rarest(held, "value").reindex(ids).to_numpy(dtype=float) / n_entries
         before = _freq_encode(as_sets.reindex(ids).fillna("")).to_numpy(dtype=float)
-        side_freq[side] = np.where(by_pairs, rarest, before)
+        side_freq[side] = np.where(by_pairs | one[side], rarest, before)
 
     # --- amount relative to the account it landed in ----------------------
     # Robust z-score in log space, matching JET-11's reasoning: transaction
