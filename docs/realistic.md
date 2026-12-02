@@ -4,8 +4,9 @@
 activity real books hold (payroll runs, allocations, invoices with a tax line, bills, the
 monthly remittances of payroll withholdings and sales tax, partial payments, accruals and their
 reversals, corrections, suspense and intercompany amounts), all of it labelled normal. This
-page records what was reviewed on the development seeds before the realistic ledger is
-measured.
+page records what was reviewed on the development seeds before the realistic ledger was
+measured, the measurement's registration, written before it was made, and below that the
+measurement itself, made once on 2026-12-02, as printed.
 
 ## Multi-line reading, reviewed on the development seeds
 
@@ -320,3 +321,567 @@ is tuned on `REALISTIC_SEED`: a threshold, a test or the generator is never chan
 shows. A later change that moves the realistic figures labels the new ones "re-measured", never
 the figures measured at the freeze. The README's two-line limitation stays as written until
 then, and is rewritten once, in the release that carries the measurement.
+
+## The measurement: 2026-12-02, Python 3.12 and 3.9 on macOS (arm64)
+
+Made once, on 2026-12-02 (16:55 UTC), from the commit tagged `realistic-freeze`
+(`23429c380e7e10cebfd4fc70a67d7363eea1071c`), as registered above: from the root of a git
+worktree of the tag, with `PYTHONPATH` set to its `src`. Each ledger was generated once, in the
+Python 3.12 environment. `test` and `score` then ran on those same files in the 3.12 and the 3.9
+environments and printed the same output, byte for byte (nothing on stderr, exit status 0 each
+time). Nothing was regenerated. The strip-and-compare found the realistic ledger (M), stripped of
+the entries the realistic activity added, to be the ordinary ledger of the same seed (O), line
+for line and label for label: byte for byte, and with the same `ledger_digest`. The
+environments, the files' hashes and every output are below, as printed.
+
+Every figure here is a realistic figure, and comes with its caveat in its one wording:
+
+> The realistic activity is multi-line business a company's books hold (payroll, allocations,
+> invoices, bills, payments, accruals, corrections, suspense and intercompany amounts), drawn by
+> one generator. These figures are one seed of patterns written for this project: not real
+> books, and no evidence about any company's.
+
+**What it says, read as registered.**
+
+- **Entries, lines and mean lines per entry.** M has 7,471 entries and 20,836 lines, 2.79 lines
+  per entry (the whole-ledger figure `generate` printed); 2,262 of its entries are the added
+  realistic activity, at 4.61 lines per added entry. O has 5,209 entries and 10,418 lines, 2.00
+  lines per entry (its lines divided by its entries). M's mean is above two, as the realistic
+  ledger was meant to be.
+- **The rule tier**, M beside O. `test` prints `evaluate.DETECTION_CAVEAT` beside these figures
+  on both ledgers (in the outputs below): the eleven archetypes' figures stay partly circular,
+  as everywhere else.
+  - Precision: 0.487 on M, 0.839 on O. Precision counts every false flag, the added entries'
+    included: M flags 160 entries, 78 of them anomalies and 82 not; O flags 93, 78 of them
+    anomalies and 15 not.
+  - Recall: 1.000 on both.
+  - Recall by archetype: 1.0 for each of the eleven on both ledgers, with the same number of
+    entries of each archetype on both.
+  - What the added activity does to the tests' answers on the ordinary entries, from the two
+    registered pairs: M's `ordinary` row flags 101 entries, against O's 93 flagged entries. By
+    test, JET-09 flags 2 of the ordinary entries on M against 4 on O, and JET-11 21 against 8;
+    each of the other ten tests flags as many on M as on O (JET-01 11, JET-02 15, JET-03 9,
+    JET-04 5, JET-05 10, JET-06 8, JET-07 10, JET-08 12, JET-10 2, JET-12 46). JET-09 and JET-11
+    are two of the tests that read the population.
+- **Flags on the realistic activity by type**, from `test --activity`'s table (rule flags only),
+  read as false positives, since every added entry is legitimate and labelled normal, and given
+  as they fell, in the two registered groups:
+  - From **multi-line handling** (JET-08 and JET-11): JET-11 flags 24 of the 72 allocations and
+    23 of the 46 remittances. JET-08 flags none of the added entries.
+  - From **ordinary keying patterns that realistic activity has more of** (JET-07, JET-12 and
+    the time-of-keying tests, JET-02, JET-03 and JET-04): JET-12 flags 5 of the 72 allocations,
+    1 of the 23 accruals, 3 of the 60 corrections, 1 of the 96 suspense entries and 3 of the 96
+    intercompany entries. JET-07, JET-02, JET-03 and JET-04 flag none of the added entries.
+  - No other test flags an added entry, so none is reported under its own name. The payroll runs
+    (48), sales invoices (900), vendor bills (648), partial payments (250) and accrual reversals
+    (23) are flagged by no test.
+  - A group names which tests raised a flag, not why. No test here shows the stopping rule's
+    evidence for any of these flags (the same line or entry, in two-line form, answered
+    differently), so no cause is claimed: each flag is reported by its test and its activity
+    type only.
+- **The model tier.**
+  - On M the model uses all 16 features supplied: `n_lines` and `posting_lag_days` vary, and
+    neither is dropped as constant (`score` prints no "dropped (constant)" line). On O it uses
+    14, and drops both as constant.
+  - The tier comparison, each ledger's segments beside its own budget (its `model only` plus
+    `both` entries): M's budget is 149 entries, and its segments are both tiers 23 entries (9
+    anomalies), rules only 137 (69), model only 126 (0) and neither 7,185 (0). O's budget is 104
+    entries, and its segments are both tiers 28 (28), rules only 65 (50), model only 76 (0) and
+    neither 5,040 (0).
+  - Lift, read through the anomalies (`true_anomalies`) among the model's top N at each printed
+    cut, compared as counts: at 25, 50, 100 and 200, M's top N holds 0, 1, 5 and 11, and O's 18,
+    23, 27 and 36. No single cut is headlined.
+  - The model's flags on the added activity are read through the tier comparison, never by
+    type: `score`'s list of the entries unusual to the model but matching no rule is printed
+    below as it came, and is not read here.
+  - The model tier is not a measurement of detection on legitimate multi-line books: the
+    realistic ledger carries no new anomaly type, so these figures are about false positives and
+    about the tiers' agreement. `score` prints `evaluate.MODEL_TIER_CAVEAT` beside them.
+
+That is one ledger, one seed, and activity of patterns written for this project, not real books.
+Any later change that moves these figures labels the new ones "re-measured" (CLAUDE.md, rule
+11).
+
+**As printed.** The environments, as each shell printed them. `<tag worktree>` stands for the
+worktree of the tag (a folder in a scratch directory) and `~` for the home directory, so that no
+machine's paths are quoted; `git check-ignore` separates the pattern from the path with a tab,
+shown here as spaces. In the Python 3.12 shell, before anything was written:
+
+```text
+$ which ledgerlens
+~/.venvs/ledgerlens312/bin/ledgerlens
+$ git -C <tag worktree> status --porcelain
+$ git -C <tag worktree> rev-parse HEAD
+23429c380e7e10cebfd4fc70a67d7363eea1071c
+$ python -c ...
+ledgerlens 1.3.0 <tag worktree>/src/ledgerlens/__init__.py
+python 3.12.0 numpy 2.5.3 pandas 3.0.6 scikit-learn 1.9.1 pyarrow 25.0.1
+$ git check-ignore -v out/realistic-measurement/M
+.gitignore:27:out/    out/realistic-measurement/M
+$ git check-ignore -v out/realistic-measurement/O
+.gitignore:27:out/    out/realistic-measurement/O
+```
+
+In the Python 3.9 shell, after the files were written (the status and the commit were the same
+there):
+
+```text
+$ which ledgerlens
+~/.venvs/ledgerlens/bin/ledgerlens
+$ python -c ...
+ledgerlens 1.3.0 <tag worktree>/src/ledgerlens/__init__.py
+python 3.9.6 numpy 2.0.2 pandas 2.3.3 scikit-learn 1.6.1 pyarrow 21.0.0
+```
+
+`ledgerlens generate --realistic --out-dir out/realistic-measurement/M`
+(once, Python 3.12, 16:55:49 UTC):
+
+```text
+Wrote 20,836 lines / 7,471 entries to out/realistic-measurement/M/realistic-ledger.csv
+Wrote 7,471 labels (78 anomalies, 1.04%) to out/realistic-measurement/M/realistic-labels.csv
+Wrote 7,471 activity rows to out/realistic-measurement/M/realistic-activity.csv: 2,262 realistic entries added, 4.61 lines per added entry (the whole ledger: 2.79)
+```
+
+`ledgerlens generate --seed 20261202 --out-dir out/realistic-measurement/O`
+(once, Python 3.12, 16:55:51 UTC):
+
+```text
+Wrote 10,418 lines / 5,209 entries to out/realistic-measurement/O/ledger.csv
+Wrote 5,209 labels (78 anomalies, 1.50%) to out/realistic-measurement/O/labels.csv
+```
+
+The sha256 of every generated file, recorded at generation (`shasum -a 256`; the 3.9 shell found
+the same five before it ran anything), and both ledgers' `ledger_digest`:
+
+```text
+f94dfdb3f53c1ba3b8d4cce52a6fd9e1beb3fe4f13b9f0b210b99e59e00f5dda  out/realistic-measurement/M/realistic-ledger.csv
+0cdf1fa81e29c578509758f3094947bb7f30d330a7628e61e3b34dc1cafefb88  out/realistic-measurement/M/realistic-labels.csv
+1f6f008b243f29a5484ea31c34df2ff4f9459e9165cd0fb369d0eb8a40a77cdd  out/realistic-measurement/M/realistic-activity.csv
+5c24a331ce873199fefe999fdcc48189d7593e2990a615b11ac18ade082d9ee0  out/realistic-measurement/O/ledger.csv
+a79dee098396a4eb1c3a7c866429a5a752e290e880b8f10d3f564f8288fd558d  out/realistic-measurement/O/labels.csv
+```
+
+```text
+ledger_digest f44c414d728a1188dc10ee266e1e9a63ea1418aae29d1b164493c242c7b09da4  out/realistic-measurement/M/realistic-ledger.csv
+ledger_digest 9bc643434bdae97e5d8ea2b078fa98e342f38a08ef6301a3e6921b79666cf1a8  out/realistic-measurement/O/ledger.csv
+```
+
+The strip-and-compare, on the two files as written, by a short script run once for it (kept with
+the measurement's records, not in the repository): M's rows for the entries the activity file
+marks `ordinary` against O's file, parsed as CSV rows and as bytes, and the `ledger_digest` of
+the stripped lines against O's. That the added entries hold as many lines as the ordinary ones,
+10,418 each, is how this seed fell:
+
+```text
+activity file: 7471 rows, 5209 ordinary, 2262 added
+ledger lines: M 20836 rows, kept 10418, removed 10418; O 10418 rows; header same: True; stripped M equal to O row for row: True; byte for byte: True; M's ids are the activity file's: True
+ledger_digest of stripped M: 9bc643434bdae97e5d8ea2b078fa98e342f38a08ef6301a3e6921b79666cf1a8
+ledger_digest of O:          9bc643434bdae97e5d8ea2b078fa98e342f38a08ef6301a3e6921b79666cf1a8
+digests equal: True
+labels: M 7471 rows, kept 5209, removed 2262; O 5209 rows; header same: True; stripped M equal to O row for row: True; byte for byte: True; M's ids are the activity file's: True
+STRIP-AND-COMPARE: M stripped of the added entries IS O, line for line and label for label
+```
+
+`ledgerlens test out/realistic-measurement/M/realistic-ledger.csv --labels out/realistic-measurement/M/realistic-labels.csv --activity out/realistic-measurement/M/realistic-activity.csv`
+(Python 3.12; the 3.9 output is identical, byte for byte). The rows of the activity table that
+name no test end in spaces, as printed, and are kept so here, so that the text can be compared
+whole:
+
+```text
+Ran 12 test(s) over 7,471 entries
+Raised 211 flag(s) on 160 entrie(s)
+
+test_id                          test_name severity  flags
+ JET-01                Round-dollar amount   Medium     11
+ JET-02                    Weekend posting   Medium     15
+ JET-03                After-hours posting   Medium      9
+ JET-04                    Holiday posting   Medium      5
+ JET-05          Period-end manual revenue     High     10
+ JET-06      Just under approval threshold     High      8
+ JET-07           Possible duplicate entry     High     10
+ JET-08           Rare account combination   Medium     12
+ JET-09           Dormant account activity   Medium      2
+ JET-10                   Unbalanced entry     High      2
+ JET-11                Large value outlier   Medium     68
+ JET-12 Manual entry outside approver list      Low     59
+
+Top 10 by risk score:
+  JE-2025-005150  score  6.0  JET-03, JET-05, JET-12  $876.68
+  JE-2025-005180  score  6.0  JET-02, JET-07, JET-12  $604.43
+  JE-2024-005159  score  5.0  JET-05, JET-11  $13,743.30
+  JE-2025-005162  score  5.0  JET-02, JET-05  $4,964.24
+  JE-2025-005160  score  5.0  JET-02, JET-05  $4,302.70
+  JE-2025-005197  score  5.0  JET-08, JET-09, JET-12  $751.69
+  JE-2024-005176  score  5.0  JET-02, JET-07  $438.97
+  JE-2025-005148  score  5.0  JET-03, JET-05  $253.03
+  JE-2024-005188  score  5.0  JET-02, JET-07  $186.00
+  JE-2024-005208  score  5.0  JET-08, JET-10  $101.33
+
+--- evaluation against ground truth ---
+Read these sceptically. For eight of eleven archetypes the generator injects the anomaly using
+the same definition the test looks for, so recall on those is close to tautological. The other
+three, benford_drift, dormant_account and rare_account_pair, are not injected by exactly that
+definition, so which test catches them depends on the draw: on the default ledger, mostly tests
+written for something else. Their recall says how they happened to be injected, not how well
+anything detects them.
+Population           7,471 entries
+Injected anomalies   78
+Flagged              160 (2.14% of population)
+  true positives     78
+  false positives    82
+  false negatives    0
+Precision            0.487
+Recall               1.000
+F1                   0.655
+
+Recall by archetype:
+             anomaly_type  n  caught  missed  recall
+        after_hours_entry  9       9       0     1.0
+            benford_drift  4       4       0     1.0
+          dormant_account  4       4       0     1.0
+          duplicate_entry 10      10       0     1.0
+            holiday_entry  5       5       0     1.0
+     just_under_threshold  8       8       0     1.0
+period_end_manual_revenue  8       8       0     1.0
+        rare_account_pair  7       7       0     1.0
+             round_amount 11      11       0     1.0
+         unbalanced_entry  2       2       0     1.0
+            weekend_entry 10      10       0     1.0
+
+Caught by the test written for each archetype, or by others:
+             anomaly_type intended_test  n  caught  by_intended_test  by_other_tests  only_by_other_tests  missed
+             round_amount        JET-01 11      11                11               7                    0       0
+            weekend_entry        JET-02 10      10                10               5                    0       0
+        after_hours_entry        JET-03  9       9                 9               6                    0       0
+            holiday_entry        JET-04  5       5                 5               4                    0       0
+period_end_manual_revenue        JET-05  8       8                 8               3                    0       0
+     just_under_threshold        JET-06  8       8                 8               5                    0       0
+          duplicate_entry        JET-07 10      10                10               3                    0       0
+        rare_account_pair        JET-08  7       7                 7               5                    0       0
+          dormant_account        JET-09  4       4                 0               4                    4       0
+            benford_drift          none  4       4                 0               4                    4       0
+         unbalanced_entry        JET-10  2       2                 2               2                    0       0
+
+Precision by test:
+test_id                          test_name  entries_flagged  true_positives  precision
+ JET-01                Round-dollar amount               11              11     1.0000
+ JET-02                    Weekend posting               15              15     1.0000
+ JET-03                After-hours posting                9               9     1.0000
+ JET-04                    Holiday posting                5               5     1.0000
+ JET-05          Period-end manual revenue               10              10     1.0000
+ JET-06      Just under approval threshold                8               8     1.0000
+ JET-07           Possible duplicate entry               10              10     1.0000
+ JET-08           Rare account combination               12              12     1.0000
+ JET-09           Dormant account activity                2               2     1.0000
+ JET-10                   Unbalanced entry                2               2     1.0000
+ JET-12 Manual entry outside approver list               59              32     0.5424
+ JET-11                Large value outlier               68              12     0.1765
+
+Flags by activity type:
+        activity  entries  flagged flag_rate                                                                                                                         tests
+        ordinary     5209      101      1.9% JET-01 11, JET-02 15, JET-03 9, JET-04 5, JET-05 10, JET-06 8, JET-07 10, JET-08 12, JET-09 2, JET-10 2, JET-11 21, JET-12 46
+         payroll       48        0      0.0%                                                                                                                              
+      allocation       72       28     38.9%                                                                                                           JET-11 24, JET-12 5
+   sales_invoice      900        0      0.0%                                                                                                                              
+     vendor_bill      648        0      0.0%                                                                                                                              
+      remittance       46       23     50.0%                                                                                                                     JET-11 23
+ partial_payment      250        0      0.0%                                                                                                                              
+         accrual       23        1      4.3%                                                                                                                      JET-12 1
+accrual_reversal       23        0      0.0%                                                                                                                              
+      correction       60        3      5.0%                                                                                                                      JET-12 3
+        suspense       96        1      1.0%                                                                                                                      JET-12 1
+    intercompany       96        3      3.1%                                                                                                                      JET-12 3
+Every kind but ordinary is legitimate business, labelled normal: a flag there is a question the rules ask of normal books, not a finding.
+```
+
+`ledgerlens score out/realistic-measurement/M/realistic-ledger.csv --labels out/realistic-measurement/M/realistic-labels.csv --activity out/realistic-measurement/M/realistic-activity.csv`
+(Python 3.12; the 3.9 output is identical, byte for byte):
+
+```text
+Isolation Forest fitted on 7,471 entries
+  features supplied  16
+  features used      16
+  contamination      0.020 (sklearn's offset; the 0-1 score does not depend on it)
+
+Tier agreement across 7,471 entries:
+agreement
+neither       7185
+rules only     137
+model only     126
+both            23
+
+Unusual to the model but matching no rule (top 10):
+  JE-2024-005211  model 1.000  $19,453.64  Payroll 2024-01-31 - wages, Warehouse
+  JE-2025-005257  model 0.998  $18,445.79  Payroll 2025-12-31 - wages, Warehouse
+  JE-2025-005244  model 0.975  $18,521.88  Payroll 2025-06-13 - wages, Warehouse
+  JE-2025-005256  model 0.970  $17,900.02  Payroll 2025-12-15 - wages, Warehouse
+  JE-2025-005235  model 0.946  $19,193.23  Payroll 2025-01-31 - wages, Warehouse
+  JE-2024-005227  model 0.920  $18,002.66  Payroll 2024-09-30 - wages, Warehouse
+  JE-2024-005215  model 0.907  $18,948.18  Payroll 2024-03-29 - wages, Warehouse
+  JE-2025-005248  model 0.888  $18,900.56  Payroll 2025-08-15 - wages, Warehouse
+  JE-2025-005348  model 0.885  $2,118.21  Software allocation 2025-11 - by seats
+  JE-2025-005350  model 0.882  $6,117.14  Rent allocation 2025-12 - by floor area
+
+--- tier comparison ---
+Read these sceptically. For eight of eleven archetypes the generator injects the anomaly using
+the same definition the test looks for, so recall on those is close to tautological. The other
+three, benford_drift, dormant_account and rare_account_pair, are not injected by exactly that
+definition, so which test catches them depends on the draw: on the default ledger, mostly tests
+written for something else. Their recall says how they happened to be injected, not how well
+anything detects them.
+The same circularity applies to the model tier: these anomalies were defined as rule violations,
+so almost every anomaly the model ranks highly, the rules had already caught. Read the lift as
+re-ranking of the rule tier's queue, not as independent detection. Only the held-out archetypes,
+which no rule describes, measure it as a detector: how many of them its budget holds, against
+chance.
+   segment  entries  true_anomalies  precision  share_of_all_anomalies
+rules only      137              69     0.5036                  0.8846
+model only      126               0     0.0000                  0.0000
+      both       23               9     0.3913                  0.1154
+   neither     7185               0     0.0000                  0.0000
+
+--- model lift over random selection ---
+ top_n  true_anomalies  precision  base_rate  lift_vs_random
+    25               0      0.000     0.0104             0.0
+    50               1      0.020     0.0104             1.9
+   100               5      0.050     0.0104             4.8
+   200              11      0.055     0.0104             5.3
+
+--- which archetypes the model can perceive ---
+             anomaly_type  n  mean_model_score  vs_normal
+             round_amount 11            0.7183     0.4099
+period_end_manual_revenue  8            0.5671     0.2586
+            benford_drift  4            0.5372     0.2288
+         unbalanced_entry  2            0.4594     0.1509
+     just_under_threshold  8            0.4514     0.1429
+        rare_account_pair  7            0.4425     0.1341
+          dormant_account  4            0.4384     0.1300
+        after_hours_entry  9            0.4304     0.1219
+            weekend_entry 10            0.3155     0.0070
+            holiday_entry  5            0.3099     0.0014
+          duplicate_entry 10            0.2715    -0.0369
+
+--- each archetype against the model's budget ---
+             anomaly_type  n  rule_caught  model_in_budget  chance  model_recall
+             round_amount 11           11                9    0.22        0.8182
+            weekend_entry 10           10                0    0.20        0.0000
+        after_hours_entry  9            9                0    0.18        0.0000
+            holiday_entry  5            5                0    0.10        0.0000
+period_end_manual_revenue  8            8                0    0.16        0.0000
+     just_under_threshold  8            8                0    0.16        0.0000
+          duplicate_entry 10           10                0    0.20        0.0000
+        rare_account_pair  7            7                0    0.14        0.0000
+          dormant_account  4            4                0    0.08        0.0000
+            benford_drift  4            4                0    0.08        0.0000
+         unbalanced_entry  2            2                0    0.04        0.0000
+
+Flags by activity type:
+        activity  entries  flagged flag_rate                                                                                                                         tests
+        ordinary     5209      101      1.9% JET-01 11, JET-02 15, JET-03 9, JET-04 5, JET-05 10, JET-06 8, JET-07 10, JET-08 12, JET-09 2, JET-10 2, JET-11 21, JET-12 46
+         payroll       48        0      0.0%                                                                                                                              
+      allocation       72       28     38.9%                                                                                                           JET-11 24, JET-12 5
+   sales_invoice      900        0      0.0%                                                                                                                              
+     vendor_bill      648        0      0.0%                                                                                                                              
+      remittance       46       23     50.0%                                                                                                                     JET-11 23
+ partial_payment      250        0      0.0%                                                                                                                              
+         accrual       23        1      4.3%                                                                                                                      JET-12 1
+accrual_reversal       23        0      0.0%                                                                                                                              
+      correction       60        3      5.0%                                                                                                                      JET-12 3
+        suspense       96        1      1.0%                                                                                                                      JET-12 1
+    intercompany       96        3      3.1%                                                                                                                      JET-12 3
+Every kind but ordinary is legitimate business, labelled normal: a flag there is a question the rules ask of normal books, not a finding.
+```
+
+`ledgerlens test out/realistic-measurement/O/ledger.csv --labels out/realistic-measurement/O/labels.csv`
+(Python 3.12; the 3.9 output is identical, byte for byte):
+
+```text
+Ran 12 test(s) over 5,209 entries
+Raised 140 flag(s) on 93 entrie(s)
+
+test_id                          test_name severity  flags
+ JET-01                Round-dollar amount   Medium     11
+ JET-02                    Weekend posting   Medium     15
+ JET-03                After-hours posting   Medium      9
+ JET-04                    Holiday posting   Medium      5
+ JET-05          Period-end manual revenue     High     10
+ JET-06      Just under approval threshold     High      8
+ JET-07           Possible duplicate entry     High     10
+ JET-08           Rare account combination   Medium     12
+ JET-09           Dormant account activity   Medium      4
+ JET-10                   Unbalanced entry     High      2
+ JET-11                Large value outlier   Medium      8
+ JET-12 Manual entry outside approver list      Low     46
+
+Top 10 by risk score:
+  JE-2025-005150  score  6.0  JET-03, JET-05, JET-12  $876.68
+  JE-2025-005180  score  6.0  JET-02, JET-07, JET-12  $604.43
+  JE-2025-005162  score  5.0  JET-02, JET-05  $4,964.24
+  JE-2025-005160  score  5.0  JET-02, JET-05  $4,302.70
+  JE-2025-005197  score  5.0  JET-08, JET-09, JET-12  $751.69
+  JE-2024-005176  score  5.0  JET-02, JET-07  $438.97
+  JE-2025-005148  score  5.0  JET-03, JET-05  $253.03
+  JE-2024-005188  score  5.0  JET-02, JET-07  $186.00
+  JE-2024-005208  score  5.0  JET-08, JET-10  $101.33
+  JE-2024-005128  score  4.0  JET-01, JET-11  $100,000.00
+
+--- evaluation against ground truth ---
+Read these sceptically. For eight of eleven archetypes the generator injects the anomaly using
+the same definition the test looks for, so recall on those is close to tautological. The other
+three, benford_drift, dormant_account and rare_account_pair, are not injected by exactly that
+definition, so which test catches them depends on the draw: on the default ledger, mostly tests
+written for something else. Their recall says how they happened to be injected, not how well
+anything detects them.
+Population           5,209 entries
+Injected anomalies   78
+Flagged              93 (1.79% of population)
+  true positives     78
+  false positives    15
+  false negatives    0
+Precision            0.839
+Recall               1.000
+F1                   0.912
+
+Recall by archetype:
+             anomaly_type  n  caught  missed  recall
+        after_hours_entry  9       9       0     1.0
+            benford_drift  4       4       0     1.0
+          dormant_account  4       4       0     1.0
+          duplicate_entry 10      10       0     1.0
+            holiday_entry  5       5       0     1.0
+     just_under_threshold  8       8       0     1.0
+period_end_manual_revenue  8       8       0     1.0
+        rare_account_pair  7       7       0     1.0
+             round_amount 11      11       0     1.0
+         unbalanced_entry  2       2       0     1.0
+            weekend_entry 10      10       0     1.0
+
+Caught by the test written for each archetype, or by others:
+             anomaly_type intended_test  n  caught  by_intended_test  by_other_tests  only_by_other_tests  missed
+             round_amount        JET-01 11      11                11               7                    0       0
+            weekend_entry        JET-02 10      10                10               5                    0       0
+        after_hours_entry        JET-03  9       9                 9               6                    0       0
+            holiday_entry        JET-04  5       5                 5               4                    0       0
+period_end_manual_revenue        JET-05  8       8                 8               2                    0       0
+     just_under_threshold        JET-06  8       8                 8               5                    0       0
+          duplicate_entry        JET-07 10      10                10               3                    0       0
+        rare_account_pair        JET-08  7       7                 7               5                    0       0
+          dormant_account        JET-09  4       4                 0               4                    4       0
+            benford_drift          none  4       4                 0               4                    4       0
+         unbalanced_entry        JET-10  2       2                 2               2                    0       0
+
+Precision by test:
+test_id                          test_name  entries_flagged  true_positives  precision
+ JET-01                Round-dollar amount               11              11     1.0000
+ JET-02                    Weekend posting               15              15     1.0000
+ JET-03                After-hours posting                9               9     1.0000
+ JET-04                    Holiday posting                5               5     1.0000
+ JET-05          Period-end manual revenue               10              10     1.0000
+ JET-06      Just under approval threshold                8               8     1.0000
+ JET-07           Possible duplicate entry               10              10     1.0000
+ JET-08           Rare account combination               12              12     1.0000
+ JET-09           Dormant account activity                4               4     1.0000
+ JET-10                   Unbalanced entry                2               2     1.0000
+ JET-11                Large value outlier                8               7     0.8750
+ JET-12 Manual entry outside approver list               46              32     0.6957
+```
+
+`ledgerlens score out/realistic-measurement/O/ledger.csv --labels out/realistic-measurement/O/labels.csv`
+(Python 3.12; the 3.9 output is identical, byte for byte):
+
+```text
+Isolation Forest fitted on 5,209 entries
+  features supplied  16
+  features used      14
+  contamination      0.020 (sklearn's offset; the 0-1 score does not depend on it)
+  dropped (constant) n_lines, posting_lag_days
+
+Tier agreement across 5,209 entries:
+agreement
+neither       5040
+model only      76
+rules only      65
+both            28
+
+Unusual to the model but matching no rule (top 10):
+  JE-2025-003879  model 0.787  $4,946.44  Monthly depreciation
+  JE-2025-004026  model 0.754  $17.00  Monthly depreciation
+  JE-2025-003911  model 0.711  $22.53  Monthly depreciation
+  JE-2025-005067  model 0.707  $22.20  Payroll accrual - period 2587
+  JE-2024-000366  model 0.692  $4,862.66  Monthly depreciation
+  JE-2024-001714  model 0.675  $3,694.82  Monthly depreciation
+  JE-2024-000852  model 0.674  $53.57  Monthly depreciation
+  JE-2024-001607  model 0.660  $25.26  Monthly depreciation
+  JE-2025-005025  model 0.659  $18.57  Monthly depreciation
+  JE-2025-003278  model 0.659  $88.66  Service revenue - customer Harborview Inc
+
+--- tier comparison ---
+Read these sceptically. For eight of eleven archetypes the generator injects the anomaly using
+the same definition the test looks for, so recall on those is close to tautological. The other
+three, benford_drift, dormant_account and rare_account_pair, are not injected by exactly that
+definition, so which test catches them depends on the draw: on the default ledger, mostly tests
+written for something else. Their recall says how they happened to be injected, not how well
+anything detects them.
+The same circularity applies to the model tier: these anomalies were defined as rule violations,
+so almost every anomaly the model ranks highly, the rules had already caught. Read the lift as
+re-ranking of the rule tier's queue, not as independent detection. Only the held-out archetypes,
+which no rule describes, measure it as a detector: how many of them its budget holds, against
+chance.
+   segment  entries  true_anomalies  precision  share_of_all_anomalies
+rules only       65              50     0.7692                   0.641
+model only       76               0     0.0000                   0.000
+      both       28              28     1.0000                   0.359
+   neither     5040               0     0.0000                   0.000
+
+--- model lift over random selection ---
+ top_n  true_anomalies  precision  base_rate  lift_vs_random
+    25              18       0.72      0.015            48.1
+    50              23       0.46      0.015            30.7
+   100              27       0.27      0.015            18.0
+   200              36       0.18      0.015            12.0
+
+--- which archetypes the model can perceive ---
+             anomaly_type  n  mean_model_score  vs_normal
+             round_amount 11            0.9197     0.6464
+            benford_drift  4            0.6940     0.4208
+          dormant_account  4            0.6297     0.3565
+         unbalanced_entry  2            0.6166     0.3433
+        rare_account_pair  7            0.6112     0.3379
+     just_under_threshold  8            0.5122     0.2389
+period_end_manual_revenue  8            0.4810     0.2077
+        after_hours_entry  9            0.4701     0.1968
+            weekend_entry 10            0.3823     0.1090
+            holiday_entry  5            0.3650     0.0917
+          duplicate_entry 10            0.2772     0.0040
+
+--- each archetype against the model's budget ---
+             anomaly_type  n  rule_caught  model_in_budget  chance  model_recall
+             round_amount 11           11               11    0.22        1.0000
+            weekend_entry 10           10                1    0.20        0.1000
+        after_hours_entry  9            9                1    0.18        0.1111
+            holiday_entry  5            5                0    0.10        0.0000
+period_end_manual_revenue  8            8                0    0.16        0.0000
+     just_under_threshold  8            8                1    0.16        0.1250
+          duplicate_entry 10           10                0    0.20        0.0000
+        rare_account_pair  7            7                4    0.14        0.5714
+          dormant_account  4            4                4    0.08        1.0000
+            benford_drift  4            4                4    0.08        1.0000
+         unbalanced_entry  2            2                2    0.04        1.0000
+```
+
+## Disclosures
+
+- **A comment the guard's removal made stale.** Above `REALISTIC_SEED`,
+  `src/ledgerlens/realistic.py` says the tests "fail if anything generates with this one". They
+  did until the measurement's commit, which removes the guard in `tests/conftest.py`, as
+  registered; since then the reproduction test's session fixtures generate with the seed on
+  purpose. `src/` cannot change until the measurement is merged (rule 11), so the comment is
+  disclosed here and left as it is. The same sentence above `HELD_OUT_SEED` in
+  `src/ledgerlens/generate.py` has stood since the held-out measurement removed that guard.
+- **What ran on the seed.** Each ledger was generated once, by the two `generate` commands
+  above. The 3.9 shell generated nothing: it checked the five files' sha256 against the ones
+  recorded at generation and read them. Since the measurement's commit,
+  `tests/test_realistic_measurement.py` regenerates both ledgers in every test run, which is
+  what the pins are for: it checks both `ledger_digest`s and the activity file's sha256, runs
+  the two `generate` commands and the four `test` and `score` commands again, and compares what
+  they print with the text above, whole.

@@ -35,7 +35,7 @@ def test_every_second_level_heading_is_unreleased_or_a_dated_version():
     space) would drop out of the version and order tests below without a word."""
     headings = [line for line in CHANGELOG.splitlines() if line.startswith("## ")]
     assert headings[0] == "## [Unreleased]"
-    assert len(headings) >= 10  # Unreleased, and v0.2.0 to v1.3.0 when this was written
+    assert len(headings) >= 10  # Unreleased, and v0.2.0 to v1.4.0 when this was written
     unread = [line for line in headings[1:] if not HEADING.fullmatch(line)]
     assert not unread, unread
 

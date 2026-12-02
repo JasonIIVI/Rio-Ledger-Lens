@@ -2835,7 +2835,7 @@ def test_generate_realistic_writes_three_files_with_its_seed(tmp_path, monkeypat
 
     def spy(**kwargs):
         seen.update(kwargs)
-        return real(**{**kwargs, "seed": DEV_SEEDS[1]})  # the guard fails REALISTIC_SEED itself
+        return real(**{**kwargs, "seed": DEV_SEEDS[1]})  # only its pinned fixtures build the measured ledger
 
     monkeypatch.setattr(cli, "generate_realistic_ledger", spy)
     assert main(["generate", "--realistic", "--start", "2024-01-01", "--end", "2024-02-29",

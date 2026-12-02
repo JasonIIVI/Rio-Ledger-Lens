@@ -14,12 +14,18 @@ them together with the caveat they need.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
 ### Added
 - `generate --realistic` writes a ledger with the multi-line activity real books hold, all of
   it labelled normal, beside an activity file naming each entry's kind (a month's payroll
   withholdings and taxes, and its sales tax, paid the next month are a `remittance`, not a
   payroll run or a sales invoice); `test` and `score` take `--activity` and print how often
-  each kind is flagged.
+  each kind is flagged (#51, #53).
+- The realistic ledger's one measurement, made after the code was frozen and as registered
+  beforehand: `docs/realistic.md` carries the output as printed and the README the figures with
+  their caveat, and a test regenerates both measured ledgers and checks that `test` and `score`
+  print the same text again (#54).
 
 ### Changed
 - JET-08 judges an entry of more than two lines by its account pairs, each account it debits
@@ -29,14 +35,15 @@ them together with the caveat they need.
   it, longer entries included, and an entry with one account on each side (a two-line entry,
   say) is counted by it too: by its string it was rare while longer entries held its pair. The
   model tier reads accounts the same way and sizes an entry of more than two lines by its
-  largest line. Only an entry with lines on one side, or with several accounts on a side, is
-  still counted by its whole set of accounts. An entry's description, user and times come
-  from its lowest-numbered line. On a ledger of two-line entries listed in line order, as the
-  generator writes them without `--realistic`, nothing changes but the place of an entry with
-  credit lines only among JET-08's flags, now in id order like the rest; a file that lists an
-  entry's lines out of order now takes those fields from line 1. On the recorded QuickBooks
-  quarter JET-08 flags 73 entries where it flagged 79, and 75 of the 116 entries are flagged
-  where 81 were.
+  largest line. An entry with lines on one side only, or with several accounts on a side,
+  still has its pair counted by its whole set of accounts, as are a side of several accounts
+  and a side with no lines; a side of one account is counted by every entry holding that
+  account there. An entry's description, user and times come from its lowest-numbered line.
+  On a ledger of two-line entries listed in line order, as the generator writes them without
+  `--realistic`, nothing changes but the place of an entry with credit lines only among
+  JET-08's flags, now in id order like the rest; a file that lists an entry's lines out of
+  order now takes those fields from line 1. On the recorded QuickBooks quarter JET-08 flags 73
+  entries where it flagged 79, and 75 of the 116 entries are flagged where 81 were (#52, #53).
 
 ## [1.3.0] - 2026-12-01
 
@@ -251,7 +258,8 @@ twelve journal-entry tests, Benford analysis and the evaluation harness.
 - A Streamlit review dashboard (#1).
 - An Excel workpaper (#1).
 
-[Unreleased]: https://github.com/JasonIIVI/Rio-Ledger-Lens/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/JasonIIVI/Rio-Ledger-Lens/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.4.0
 [1.3.0]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.3.0
 [1.2.2]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.2.2
 [1.2.1]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.2.1

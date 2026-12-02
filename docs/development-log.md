@@ -1633,10 +1633,12 @@ References inside the moved bullets to "this file", the module table or a rule n
   and the four features already fixed in this branch: nine of the twelve tests and fifteen of
   the sixteen features read the entry; JET-05, JET-09, JET-11 and `amount_z_in_account` read
   lines by design. A high flag rate is a finding: JET-11 flags a third of the allocations and
-  23 entries typed as sales invoices on every seed (all of them the monthly sales tax
-  remittances, which this PR typed as invoices: corrected in the pre-freeze review below, where
-  they became a kind of their own), JET-12 a few manual entries, and the other tests none of the
-  realistic entries; changed nothing. `docs/realistic.md` holds the rule, one row per
+  the entries then typed as sales invoices, 23 on three seeds and 24 on seed 202 (on every
+  seed 23 of them were the monthly sales tax remittances, which #51 had typed as invoices:
+  corrected in the pre-freeze review below, where they became a kind of their own; the 24th, on
+  seed 202, is a real invoice), JET-12 a few manual entries, and the other tests none of the
+  realistic entries; changed nothing. (Until the measurement's PR this bullet said 23 on every
+  seed, all of them remittances, and that this PR had typed them.) `docs/realistic.md` holds the rule, one row per
   test and feature, the development figures (labelled as not the measurement) and the known
   simplifications of the realistic ledger. Three tests pin the page (every verdict says no misreading or names the earlier fix; the figures carry
   their label, caveat and four seeds) and two differential tests show JET-05 and JET-11 flag a
@@ -1727,3 +1729,90 @@ References inside the moved bullets to "this file", the module table or a rule n
   and held-out ledgers, printed the same bytes as this branch on 3.9 and 3.12 (the output
   folder's name aside), the generated CSVs were identical, and the workpapers matched cell for
   cell. Version unchanged (1.3.0).
+- **The realistic measurement, and version 1.4.0 (week 7, PR D, `week7/realistic-measurement`,
+  after v1.3.0)** — the measurement `docs/realistic.md` registered, made once, and the release of
+  week 7. On 2026-12-02 at 16:55 UTC, from a git worktree of `realistic-freeze` (`23429c3`) in a
+  scratch directory, with `PYTHONPATH` set to its `src`, in one shell for each Python: the
+  environment recorded (`which ledgerlens`, the worktree clean and at the tag, `ledgerlens`
+  imported from it, Python 3.12.0 with numpy 2.5.3, pandas 3.0.6, scikit-learn 1.9.1 and pyarrow
+  25.0.1; Python 3.9.6 with 2.0.2, 2.3.3, 1.6.1 and 21.0.0), `out/` confirmed ignored, each
+  ledger generated once in 3.12 (the realistic ledger M by `generate --realistic`, the ordinary
+  ledger O of the same seed by `generate --seed 20261202`), the five files' sha256 and both
+  `ledger_digest`s recorded, the strip-and-compare run on the two files as written (M without
+  its 2,262 added entries is O, row for row, byte for byte and digest for digest), and `test`
+  and `score` run on both in 3.12 and then in 3.9, which checked the files' sha256 first and
+  generated nothing. All four outputs were byte-identical across the two Pythons, stderr empty,
+  exit status 0. The records (both shells' logs, every output, the hashes and the scripts) are
+  kept outside the repository. Read as registered, each figure with the caveat registered for
+  it, "The realistic activity is multi-line business a company's books hold (payroll,
+  allocations, invoices, bills, payments, accruals, corrections, suspense and intercompany
+  amounts), drawn by one generator. These figures are one seed of patterns written for this
+  project: not real books, and no evidence about any company's.": M has 7,471
+  entries, 20,836 lines and 2.79 lines per entry, O 5,209, 10,418 and 2.00; the rule tier's
+  precision is 0.487 on M and 0.839 on O, recall 1.000 on both and 1.0 for each archetype; on
+  the ordinary entries JET-09 flags 2 on M where it flags 4 on O and JET-11 21 where 8, the other
+  ten tests as many; on the added activity JET-11 flags 24 allocations and 23 remittances and
+  JET-12 5 allocations, 1 accrual, 3 corrections, 1 suspense and 3 intercompany entries, no other
+  test any, and no cause is claimed; on M the model drops neither `n_lines` nor
+  `posting_lag_days`; the tier segments sit beside budgets of 149 entries on M and 104 on O; and
+  the model's top 25, 50, 100 and 200 hold 0, 1, 5 and 11 anomalies on M against 18, 23, 27 and
+  36 on O. `docs/realistic.md` gains the measurement (the reading, the environment with machine
+  paths rendered generically, and every output pasted whole, trailing spaces kept) and
+  disclosures: the comment above `REALISTIC_SEED` in `src/ledgerlens/realistic.py` still says the
+  tests fail if anything generates with the seed, untrue once the guard went, and left as it is
+  because `src/` is frozen until the measurement is merged (the same sentence above
+  `HELD_OUT_SEED` has stood since the held-out measurement). The README gains "The realistic
+  ledger" after the held-out ledger, its figures in tables beside the realistic caveat and the
+  detection and model-tier caveats in their one wording; its Quickstart paragraph, the second
+  tier's sentence on the two constant features, the roadmap (week 7 done, packaging next) and
+  the two-line limitation are rewritten, and the first screen is unchanged. Tests: the conftest
+  guard and `test_the_measurement_seed_is_guarded` are removed, as registered, and the
+  measured ledgers are the session fixtures `realistic_raw` and `realistic_ordinary_raw`.
+  `tests/test_realistic_measurement.py` (nine tests) pins both `ledger_digest`s and the
+  activity file's sha256, repeats the strip-and-compare, runs the two `generate` commands and the
+  four `test` and `score` commands again in process from a folder laid out as the worktree was,
+  compares what they print with the paste whole, and pins every figure the README quotes and
+  the document's reading of them. Run before the paste, the two tests that compare with it failed
+  for want of it and the pin test passed; the six README tests failed before the section was
+  written. Two slips the last review found are corrected: the changelog's sentence on entries
+  with lines on one side or several accounts on a side (their pair is counted by its whole
+  string, but a side of one account by every entry holding it there, as `docs/methodology.md`
+  says), and this log's stopping-rule bullet (24 entries typed as sales invoices on seed 202, one
+  of them a real invoice, and #51, not that PR, typed the remittances). The release: version
+  1.4.0 in `pyproject.toml` and `ledgerlens/__init__.py` (`git diff realistic-freeze -- src
+  app.py` shows that line and nothing else), the changelog's `Unreleased` renamed `[1.4.0] -
+  2026-12-02` with each line's PR number and a new empty `Unreleased` above it, and CLAUDE.md's
+  table, rule 11, `Next` and counts. Everything on `main` since v1.3.0, as `git log
+  --first-parent v1.3.0..23429c3` gives it: #51 `72c3570`, the realistic generator and its
+  activity report; #52 `6174a46`, the multi-line reading; #53 `23429c3`, the pre-freeze review
+  and the registration; and this PR. The lines CLAUDE.md held under "On `main` since v1.3.0",
+  moved here at the release:
+  - The realistic generator and its activity report (week 7, PR A): `generate --realistic`
+    writes `realistic-ledger.csv`, `realistic-labels.csv` and `realistic-activity.csv`, and
+    `test` and `score` take `--activity` to print the flags by activity type. The default and
+    held-out ledgers and every output without `--activity` are unchanged; the measurement is
+    still to come.
+  - The multi-line reading (week 7, PR B, `week7/multi-line-reading`): an entry of more than two
+    lines, with an account on each side and no line carrying both a debit and a credit, is read
+    by its pairs (each debit account against each credit account): JET-08 counts a pair by the
+    entries holding it and flags the entry once when any pair is rare, threshold unchanged; the
+    model's pair features take its rarest pair or account and `amount_z_in_account` its largest
+    line, capped at the entry's amount. Every other entry keeps every reading it had and counts
+    once, by its string; `entry_level` takes first fields from the lowest `line_no`. Two-line
+    ledgers read as before by construction (tests compare with copies of the old code); on the
+    recorded QuickBooks quarter JET-08 flags 75 entries where it flagged 79. `docs/realistic.md`
+    reviews every test and feature against the stopping rule on the development seeds: none
+    other misreads a multi-line entry.
+  - The registration of the realistic measurement (week 7, PR C, `week7/realistic-registration`):
+    `docs/realistic.md` says, before anything is measured, which two ledgers are measured on
+    `REALISTIC_SEED` (the realistic ledger and the ordinary one of the same seed), the commands,
+    every figure reported and how each is read (false positives in two groups on the realistic
+    activity, a group naming which tests raised a flag, not why), the environment and the caveat;
+    rule 11 below protects it. Nothing has been generated with the seed. With it, the pre-freeze
+    review's code changes: JET-08 and the model's pair features count an entry with one account
+    on each side by every entry holding its pair, longer entries included, and a side of one
+    account by every entry holding it there (on the recorded QuickBooks quarter JET-08 now flags
+    73 entries, 75 of the 116 flagged); the monthly payroll and sales tax remittances are their
+    own activity kind (`remittance`), with no generated line or label changed; and a test
+    rehearses the measurement's `test` and `score` on a development seed's realistic ledger, so
+    CI's Linux jobs show any difference before the freeze.
