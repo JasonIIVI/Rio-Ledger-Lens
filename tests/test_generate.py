@@ -5,16 +5,13 @@ from datetime import date, timedelta
 
 import pandas as pd
 import pytest
+from conftest import DEV_SEEDS
 
 from ledgerlens import jets
 from ledgerlens.coa import COMMON_PAIRS
 from ledgerlens.generate import _VENDORS, HELD_OUT_SEED, ArchetypeSkipped, generate_ledger
 from ledgerlens.ingest import prepare
 from ledgerlens.schema import AnomalyType, HeldOutType, is_us_holiday
-
-#: Seeds the held-out recipes may be developed and tested on: any but HELD_OUT_SEED.
-#: The first is the default ledger's.
-DEV_SEEDS = (20260922, 101, 202, 303)
 
 #: The held-out ledger as measured from the commit tagged held-out-freeze (HELD_OUT_SEED).
 HELD_OUT_LEDGER_SHA256 = "3a3ab764870bb294854747ef24dc38591032cf5d79cbf1577a92737c6838f09c"

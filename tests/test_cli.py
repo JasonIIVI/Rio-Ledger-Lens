@@ -2822,3 +2822,84 @@ def test_summary_refuses_a_multi_year_ledger_before_either_tier_runs(tmp_path, c
     assert main(["summary", ledger, "--materiality", "50000"]) == 2
     out = capsys.readouterr().out
     assert out.startswith("error: the ledger spans fiscal years 2024, 2025") and out.count("\n") == 1
+
+
+def test_generate_realistic_writes_three_files_with_its_seed(tmp_path, monkeypatch, capsys):
+    """Without --seed the realistic seed is passed; the spy generates with another one."""
+    from conftest import DEV_SEEDS
+
+    from ledgerlens import cli
+    from ledgerlens.realistic import REALISTIC_SEED
+
+    seen, real = {}, cli.generate_realistic_ledger
+
+    def spy(**kwargs):
+        seen.update(kwargs)
+        return real(**{**kwargs, "seed": DEV_SEEDS[1]})  # the guard fails REALISTIC_SEED itself
+
+    monkeypatch.setattr(cli, "generate_realistic_ledger", spy)
+    assert main(["generate", "--realistic", "--start", "2024-01-01", "--end", "2024-02-29",
+                 "--out-dir", str(tmp_path)]) == 0
+    assert seen["seed"] == REALISTIC_SEED
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "realistic-activity.csv", "realistic-labels.csv", "realistic-ledger.csv"]
+    out = capsys.readouterr().out
+    assert "realistic entries added" in out and re.search(r"\d+\.\d\d lines per added entry", out)
+
+
+def test_generate_realistic_with_a_seed_passes_it_on(tmp_path, monkeypatch):
+    from ledgerlens import cli
+
+    seen, real = {}, cli.generate_realistic_ledger
+
+    def spy(**kwargs):
+        seen.update(kwargs)
+        return real(**kwargs)
+
+    monkeypatch.setattr(cli, "generate_realistic_ledger", spy)
+    assert main(["generate", "--realistic", "--seed", "101", "--start", "2024-01-01",
+                 "--end", "2024-01-31", "--out-dir", str(tmp_path)]) == 0
+    assert seen["seed"] == 101
+
+
+def test_realistic_and_held_out_together_are_refused(tmp_path, capsys):
+    out_dir = tmp_path / "never"
+    assert main(["generate", "--realistic", "--held-out", "--out-dir", str(out_dir)]) == 2
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("error: ")
+    assert not out_dir.exists()
+
+
+def _realistic_files(tmp_path):
+    assert main(["generate", "--realistic", "--seed", "101", "--start", "2024-01-01",
+                 "--end", "2024-03-31", "--out-dir", str(tmp_path)]) == 0
+    return (str(tmp_path / "realistic-ledger.csv"), str(tmp_path / "realistic-labels.csv"),
+            str(tmp_path / "realistic-activity.csv"))
+
+
+@pytest.mark.parametrize("command", ["test", "score"])
+def test_test_and_score_print_the_activity_table_only_when_asked(tmp_path, capsys, command):
+    ledger, labels, activity = _realistic_files(tmp_path)
+    capsys.readouterr()
+    assert main([command, ledger, "--labels", labels]) == 0
+    plain = capsys.readouterr().out
+    assert "Flags by activity type" not in plain
+    assert main([command, ledger, "--labels", labels, "--activity", activity]) == 0
+    with_table = capsys.readouterr().out
+    head, sep, table = with_table.partition("\nFlags by activity type:")
+    assert sep and head == plain  # everything before the heading is what it was without it
+    for kind in ("ordinary", "payroll", "allocation"):
+        assert re.search(rf"^\s*{kind}\s", table, re.M)
+    assert re.search(r"\d+\.\d%", table)
+
+
+def test_a_mismatched_activity_file_is_refused_in_one_line(tmp_path, capsys):
+    ledger, _, activity = _realistic_files(tmp_path)
+    short = tmp_path / "short.csv"
+    rows = Path(activity).read_text().splitlines()
+    short.write_text("\n".join(rows[:-1]) + "\n")
+    capsys.readouterr()
+    for command in ("test", "score"):
+        assert main([command, ledger, "--activity", str(short)]) == 2
+        out = capsys.readouterr().out.strip().splitlines()
+        assert len(out) == 1 and out[0].startswith("refused: ") and "no activity" in out[0]

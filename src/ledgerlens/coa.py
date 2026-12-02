@@ -41,6 +41,23 @@ CHART: dict[str, tuple[str, str]] = {
     "6800": ("Depreciation Expense", "Expense"),
     "6900": ("Miscellaneous Expense", "Expense"),
     "7000": ("Interest Expense", "Expense"),
+    # For the realistic ledger's activity (`realistic.py`), which no ordinary entry touches.
+    # The ordinary generator draws from COMMON_PAIRS and RARELY_USED alone, so adding accounts
+    # here moves none of its draws (the default ledger's sha256 pin says so).
+    "1900": ("Suspense", "Asset"),
+    "1950": ("Due from Affiliate", "Asset"),
+    "2210": ("Federal Withholding", "Liability"),
+    "2220": ("Benefits Payable", "Liability"),
+    "2950": ("Due to Affiliate", "Liability"),
+    "6450": ("Software Subscriptions", "Expense"),
+    # departments' cost centres, which shared costs are allocated to
+    "7100": ("Shared Costs - Warehouse", "Expense"),
+    "7110": ("Shared Costs - Delivery", "Expense"),
+    "7120": ("Shared Costs - Sales", "Expense"),
+    "7130": ("Shared Costs - Customer Service", "Expense"),
+    "7140": ("Shared Costs - Purchasing", "Expense"),
+    "7150": ("Shared Costs - Finance", "Expense"),
+    "7160": ("Shared Costs - Administration", "Expense"),
 }
 
 #: Accounts that see almost no activity in a normal year. The dormant-account

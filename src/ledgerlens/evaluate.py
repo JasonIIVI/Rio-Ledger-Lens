@@ -25,6 +25,7 @@ from typing import Any
 import pandas as pd
 
 from .ingest import plural, quote
+from .realistic import RealisticActivity
 from .schema import AnomalyType, HeldOutType
 
 #: The test written to find each archetype, in the generator's order. Benford drift
@@ -128,6 +129,80 @@ def check_labels(labels: pd.DataFrame, all_entry_ids: Iterable[Any]) -> None:
     if problems:
         raise LabelsMismatchError(
             "the labels do not cover exactly this ledger's entries: " + "; ".join(problems))
+
+
+def check_activity(activity: pd.DataFrame, all_entry_ids: Iterable[Any]) -> None:
+    """Refuse an activity file that does not describe exactly the ledger's entries.
+
+    Worded and quoted as ``check_labels`` words its problems: a missing id, an id the ledger
+    does not have, a repeated or blank id, and a kind that is blank or not one the generator
+    writes, each named once with an example.
+    """
+    missing_columns = [c for c in ("entry_id", "activity") if c not in activity.columns]
+    if missing_columns:
+        raise LabelsMismatchError("the activity file has no {} column".format(
+            " or ".join(missing_columns)))
+    ids = activity["entry_id"]
+    problems = []
+    blank_ids = int(ids.isna().sum())
+    if blank_ids:
+        problems.append("{} with no entry id".format(_count(blank_ids, "row", "rows")))
+    repeated = sorted(set(ids[ids.duplicated() & ids.notna()]), key=repr)
+    if repeated:
+        problems.append("{} listed more than once (e.g. {})".format(
+            _count(len(repeated), "entry id", "entry ids"), _example(repeated[0])))
+    listed, wanted = set(ids.dropna()), set(all_entry_ids)
+    absent = sorted(wanted - listed, key=repr)
+    unknown = sorted(listed - wanted, key=repr)
+    if absent:
+        problems.append("{} no activity (e.g. {})".format(
+            _count(len(absent), "ledger entry has", "ledger entries have"), _example(absent[0])))
+    if unknown:
+        problems.append("{} no ledger entry (e.g. {})".format(
+            _count(len(unknown), "activity row names", "activity rows name"),
+            _example(unknown[0])))
+    kinds = activity["activity"]
+    blank = int((kinds.isna() | (kinds.astype("string").str.strip() == "")).sum())
+    if blank:
+        problems.append("{} with a blank activity".format(_count(blank, "row", "rows")))
+    odd = sorted({k for k in kinds.dropna() if k.strip() and k not in RealisticActivity.ALL},
+                 key=repr)
+    if odd:
+        problems.append("{} not one this version writes (e.g. {})".format(
+            _count(len(odd), "activity is", "activities are"), _example(odd[0])))
+    if problems:
+        raise LabelsMismatchError(
+            "the activity file does not describe exactly this ledger's entries: "
+            + "; ".join(problems))
+
+
+def flags_by_activity(flags: pd.DataFrame, activity: pd.DataFrame) -> pd.DataFrame:
+    """How many entries of each activity type were flagged, and by which tests.
+
+    One row per type present, in ``RealisticActivity.ALL`` order. ``entries`` counts the
+    type's entries, ``flagged`` those with at least one flag, ``flag_rate`` their share, and
+    ``tests`` each test that flagged an entry of the type with the number of its entries it
+    flagged ("JET-08 12, JET-12 3", test-id order; empty when nothing was flagged).
+    Evaluation only, as ``recall_by_archetype`` is: the kinds are never given to a test.
+    """
+    kind_of = dict(zip(activity["entry_id"], activity["activity"]))
+    pairs = flags[["entry_id", "test_id"]].drop_duplicates() if not flags.empty else flags
+    rows = []
+    for kind in RealisticActivity.ALL:
+        ids = {e for e, k in kind_of.items() if k == kind}
+        if not ids:
+            continue
+        mine = pairs[pairs["entry_id"].isin(ids)] if len(pairs) else pairs
+        per_test = mine.groupby("test_id").size() if len(mine) else pd.Series(dtype="int64")
+        flagged = int(mine["entry_id"].nunique()) if len(mine) else 0
+        rows.append({
+            "activity": kind,
+            "entries": len(ids),
+            "flagged": flagged,
+            "flag_rate": flagged / len(ids),
+            "tests": ", ".join(f"{t} {int(n)}" for t, n in sorted(per_test.items())),
+        })
+    return pd.DataFrame(rows, columns=["activity", "entries", "flagged", "flag_rate", "tests"])
 
 
 def _safe_div(numerator: float, denominator: float) -> float:

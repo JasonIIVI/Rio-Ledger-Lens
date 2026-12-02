@@ -14,6 +14,11 @@ them together with the caveat they need.
 
 ## [Unreleased]
 
+### Added
+- `generate --realistic` writes a ledger with the multi-line activity real books hold, all of
+  it labelled normal, beside an activity file naming each entry's kind; `test` and `score`
+  take `--activity` and print how often each kind is flagged.
+
 ## [1.3.0] - 2026-12-01
 
 ### Added

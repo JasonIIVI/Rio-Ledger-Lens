@@ -1073,3 +1073,13 @@ def test_an_identity_sidecar_that_is_a_fifo_is_refused_not_waited_on(ledger, tmp
     with pytest.raises(IdentityError, match="not a small regular file"):
         ledger_identity(ledger, path)
     writer.join(5)
+
+
+def test_load_activity_reads_ids_as_text_and_only_an_empty_field_as_missing(tmp_path):
+    from ledgerlens.ingest import load_activity
+
+    path = tmp_path / "activity.csv"
+    path.write_text("entry_id,activity\n007,payroll\nNA,\n")
+    activity = load_activity(path)
+    assert activity["entry_id"].tolist() == ["007", "NA"]
+    assert activity["activity"].tolist() == ["payroll", ""]

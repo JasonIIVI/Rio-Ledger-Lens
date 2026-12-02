@@ -1514,3 +1514,27 @@ References inside the moved bullets to "this file", the module table or a rule n
   (the tag's commit is recorded by the next PR that touches that file). No other code
   changes. The version is the maintainer's choice: the release adds type information, so it is a
   minor one.
+- **The realistic generator, its activity file and its report (week 7, PR A,
+  `week7/realistic-generator`, after v1.3.0)** — the first of week 7's PRs. The synthetic
+  generator writes two-line entries only, so every published figure was measured on tidier books
+  than any company keeps. `src/ledgerlens/realistic.py` gives `generate_realistic_ledger`: the
+  ordinary ledger for a seed, frame for frame, plus multi-line activity from its own random
+  streams, numbered after every ordinary entry as the held-out archetypes are. Ten kinds
+  (`RealisticActivity`): payroll runs, month-end allocations, sales invoices and vendor bills
+  (with the monthly sales tax and the recurring insurance and software bills), partial
+  payments, accruals and their reversals, corrections, suspense and intercompany entries. Every
+  one is legitimate, labelled normal, on business days and hours, keyed by the ordinary user
+  mix, balanced, and clear of the anomaly archetypes' fingerprints; a range with no room for a
+  kind leaves it out with an `ActivitySkipped` warning. `generate --realistic` writes
+  `realistic-ledger.csv`, `realistic-labels.csv` and `realistic-activity.csv` and prints the
+  entries added and the mean lines per entry; without `--seed` it uses `REALISTIC_SEED`
+  (20261202, to be generated with once, after a freeze; a conftest guard fails any test that
+  does until then), and with `--held-out` it refuses in one `error:` line before writing.
+  `test` and `score` take `--activity`: `ingest.load_activity` reads the file as the labels are
+  read, `evaluate.check_activity` refuses one that does not cover exactly the ledger's entries
+  (a `refused:` line, as for labels), and `evaluate.flags_by_activity` prints, per kind, the
+  entries, the flagged, the rate and the tests that flagged them, after everything else the
+  command prints. The activity is evaluation only (rule 2): no detection code reads it, and
+  without `--activity` every output is what it was. README, CHANGELOG and CLAUDE.md say what is
+  new and that the measurement is still to come, and no figure from a realistic ledger is
+  quoted anywhere. Version unchanged (1.3.0).

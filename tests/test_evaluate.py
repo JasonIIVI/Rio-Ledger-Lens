@@ -475,3 +475,52 @@ def test_the_held_out_archetypes_together_against_the_budget():
 def test_the_model_tier_caveat_says_what_measures_it_as_a_detector():
     assert ("Only the held-out archetypes, which no rule describes, measure it as a detector"
             in evaluate.MODEL_TIER_CAVEAT)
+
+
+def _activity(rows):
+    return pd.DataFrame(rows, columns=["entry_id", "activity"])
+
+
+def test_check_activity_names_every_problem():
+    activity = _activity([("A", "ordinary"), ("Z", "payroll"), ("C", "mystery"), ("D", "")])
+    with pytest.raises(evaluate.LabelsMismatchError) as caught:
+        evaluate.check_activity(activity, ["A", "B", "C", "D"])
+    text = str(caught.value)
+    assert "no activity (e.g. 'B')" in text            # a missing id
+    assert "no ledger entry (e.g. 'Z')" in text        # an extra id
+    assert "not one this version writes (e.g. 'mystery')" in text  # an unknown value
+    assert "1 row with a blank activity" in text       # a blank one
+
+
+def test_check_activity_accepts_exactly_the_ledgers_entries():
+    evaluate.check_activity(_activity([("A", "ordinary"), ("B", "payroll")]), ["B", "A"])
+
+
+def test_check_activity_refuses_a_repeated_id_and_a_missing_column():
+    with pytest.raises(evaluate.LabelsMismatchError, match="more than once"):
+        evaluate.check_activity(_activity([("A", "ordinary"), ("A", "payroll")]), ["A"])
+    with pytest.raises(evaluate.LabelsMismatchError, match="no activity column"):
+        evaluate.check_activity(pd.DataFrame({"entry_id": ["A"]}), ["A"])
+
+
+def test_flags_by_activity_counts_flagged_entries_per_type():
+    activity = _activity([("A", "ordinary"), ("B", "ordinary"), ("C", "payroll"),
+                          ("D", "payroll"), ("E", "payroll"), ("F", "allocation")])
+    flags = pd.DataFrame({
+        "entry_id": ["A", "C", "C", "D", "D", "E", "A"],
+        "test_id": ["JET-12", "JET-12", "JET-08", "JET-08", "JET-08", "JET-02", "JET-12"],
+    })
+    table = evaluate.flags_by_activity(flags, activity)
+    # RealisticActivity.ALL order (ordinary, payroll, allocation), not first-seen or alphabetical
+    assert table["activity"].tolist() == ["ordinary", "payroll", "allocation"]
+    assert table["entries"].tolist() == [2, 3, 1]
+    assert table["flagged"].tolist() == [1, 3, 0]   # the repeated (A, JET-12) counts one entry
+    assert table["flag_rate"].tolist() == [0.5, 1.0, 0.0]
+    assert table["tests"].tolist() == ["JET-12 1", "JET-02 1, JET-08 2, JET-12 1", ""]
+
+
+def test_flags_by_activity_with_no_flags_at_all():
+    table = evaluate.flags_by_activity(pd.DataFrame(columns=["entry_id", "test_id"]),
+                                       _activity([("A", "ordinary")]))
+    assert table.to_dict("records") == [
+        {"activity": "ordinary", "entries": 1, "flagged": 0, "flag_rate": 0.0, "tests": ""}]
