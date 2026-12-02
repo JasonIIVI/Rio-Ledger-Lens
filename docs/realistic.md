@@ -185,13 +185,16 @@ written):
 - **The ordinary ledger of the same seed (O):**
   `ledgerlens generate --seed 20261202 --out-dir out/realistic-measurement/O`. Taking the
   realistic activity out of M gives back O, entry for entry, so a difference between the two is
-  the activity's alone. That is checked once on the measured pair: M's ordinary entries
-  (everything the activity file marks `ordinary`), stripped of the added ones, equal O, line
-  for line and label for label, as the development seeds' test checks it.
+  the activity's alone. That is checked once, on the two files already written, with no third
+  generation: M's ordinary entries (everything the activity file marks `ordinary`), stripped of
+  the added ones, are compared with O's file, line for line and label for label, as the
+  development seeds' test compares them. If they differ, that is reported as found and nothing
+  is regenerated: the figures stand, with the difference stated.
 
-Each `generate` prints two lines that are quoted as printed: `Wrote N lines / M entries to ...`
-(the whole ledger's lines and entries) and, for M only, `Wrote ... activity rows ...: N realistic
-entries added, X lines per added entry (the whole ledger: Y)`. M's mean lines per entry is the
+Of what `generate` prints, these are quoted as printed (the labels line is not used): from each
+of M and O, the `Wrote N lines / M entries to ...` line (the whole ledger's lines and entries),
+and from M only, the `Wrote ... activity rows ...: N realistic entries added, X lines per added
+entry (the whole ledger: Y)` line. M's mean lines per entry is the
 printed `Y`; O's is its lines divided by its entries, both from its own `Wrote` line, stated to
 two decimals. No `.controls.json` sits beside either ledger, so both are measured against the
 synthetic company's controls. Nothing is tuned on either.
@@ -217,8 +220,9 @@ ledgerlens score out/realistic-measurement/O/ledger.csv --labels out/realistic-m
 Every figure below is reported whatever it is, with the ordinary ledger's beside it.
 
 - **Entries, lines and mean lines per entry** of each ledger, from the two `Wrote` lines above,
-  with the count of realistic entries added and their mean lines. Whatever the mean, it is
-  reported and nothing is regenerated.
+  with the count of realistic entries added and their mean lines. The mean is expected to be
+  above two, since the realistic ledger is meant to be of multi-line books; whatever it is,
+  it is reported and nothing is regenerated.
 - **Rule tier:** precision, recall and recall by archetype for the eleven anomaly types, on the
   realistic ledger beside the ordinary ledger's. The eleven archetypes are the old ones, and their
   figures stay partly circular as before (`evaluate.DETECTION_CAVEAT` prints beside them). What
@@ -234,8 +238,7 @@ Every figure below is reported whatever it is, with the ordinary ledger's beside
   read through the tier comparison below, never by type. The per-type counts are reported as they
   fall, with no judgement of whether a count is high or acceptable. They are read as two kinds of
   rule false positive, named before the measurement:
-  - false positives from **multi-line handling**: JET-08 and JET-11, the two tests that read
-    pairs or lines inside an entry.
+  - false positives from **multi-line handling**: JET-08 and JET-11.
   - false positives from **ordinary keying patterns that realistic activity has more of**:
     JET-07, JET-12 and the time-of-keying tests (JET-02, JET-03 and JET-04). They would fire in a
     two-line entry keyed the same way, and say nothing about multi-line reading.
@@ -251,7 +254,9 @@ Every figure below is reported whatever it is, with the ordinary ledger's beside
   the model's budget (the top 2% of entries) grows with the population. So lift is read through
   the `true_anomalies` count at each printed cut (25, 50, 100 and 200), compared as counts
   between the two ledgers, and no single cut is headlined; the tier segments are read against
-  each ledger's own budget size, which is printed.
+  each ledger's own budget, which is that ledger's `model only` plus `both` entries from its own
+  tier comparison (ties at the cut included, as the model makes them); "read against" means the
+  segment counts are reported beside that budget, as printed counts, with no further arithmetic.
 - The model tier is not a measurement of detection on legitimate multi-line books: the realistic
   ledger carries no new anomaly type, so its figures are about false positives and about the
   tiers' agreement.
@@ -263,7 +268,8 @@ Every figure below is reported whatever it is, with the ordinary ledger's beside
 > one generator. These figures are one seed of patterns written for this project: not real
 > books, and no evidence about any company's.
 
-That is its one wording, quoted wherever a realistic figure appears, and the measurement's README
+That is its one wording, quoted wherever a measured realistic figure appears (the Development
+figures above keep their own, different, four-seed wording), and the measurement's README
 section will quote it. The existing detection and model-tier caveats print beside the figures
 they qualify, as they do everywhere else.
 
@@ -271,9 +277,9 @@ they qualify, as they do everywhere else.
 
 Everything runs in one shell, after the tag is checked out as a git worktree and
 `export PYTHONPATH=<that worktree>/src` is set (the venvs' editable install is another
-checkout's code). Before anything else the shell records `which ledgerlens`,
-`git -C <that worktree> status --porcelain` (which must print nothing), `git rev-parse HEAD`,
-and one `python -c` line in each environment printing `ledgerlens.__file__`,
+checkout's code). Before anything else the shell records, in each of the two environments, `which ledgerlens`,
+and once `git -C <that worktree> status --porcelain` (which must print nothing) and
+`git -C <that worktree> rev-parse HEAD`; and one `python -c` line in each environment prints `ledgerlens.__file__`,
 `ledgerlens.__version__`, Python, numpy, pandas, scikit-learn and pyarrow's version. There are
 two environments, Python 3.9 and Python 3.12. Each ledger is generated once, in the 3.12
 environment; the sha256 of every generated file is recorded at generation, and both ledgers'
