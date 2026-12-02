@@ -1636,5 +1636,7 @@ References inside the moved bullets to "this file", the module table or a rule n
   about 2.5% of the sales invoices on every seed, JET-12 a few manual entries, and the other tests
   none of the realistic entries; changed nothing. `docs/realistic.md` holds the rule, one row per
   test and feature, the development figures (labelled as not the measurement) and the known
-  simplifications of the realistic ledger. Two tests pin the page; no change to `src/`. Version
+  simplifications of the realistic ledger. Three tests pin the page (every verdict says no misreading or names the earlier fix; the figures carry
+  their label, caveat and four seeds) and two differential tests show JET-05 and JET-11 flag a
+  line alike in a two-line and a longer entry; no change to `src/`. Version
   unchanged (1.3.0).

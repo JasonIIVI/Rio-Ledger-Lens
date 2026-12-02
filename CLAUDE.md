@@ -112,7 +112,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1562 tests on 3.9 (1 skipped) / 1582 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1565 tests on 3.9 (1 skipped) / 1585 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth

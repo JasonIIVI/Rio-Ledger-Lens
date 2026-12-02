@@ -32,16 +32,16 @@ lines say.
 | Test | Reads | With an entry of more than two lines | Misreads it? |
 |---|---|---|---|
 | `JET-01` | reads the entry | Its total (the larger of total debits and total credits) is tested for a round thousand. | No. The question is about the total, and a two-line entry's total is read the same way. No realistic entry was flagged on any seed. |
-| `JET-02` | reads the entry | The entry's weekend flag, from its first line (lowest `line_no`). | No. On the development seeds every line of an entry shares its posting date and entry time (checked on all four ledgers), so the first line is the entry. |
+| `JET-02` | reads the entry | The entry's weekend flag, from its first line (lowest `line_no`). | No. On the development seeds every line of an entry shares its posting date and entry time (checked once by a script on all four ledgers, not by a test), so the first line is the entry. |
 | `JET-03` | reads the entry | The entry's keying hour, from its first line. | No, as JET-02. |
 | `JET-04` | reads the entry | The entry's holiday flag, from its first line. | No, as JET-02. |
-| `JET-05` | reads lines | A manual credit to a revenue account, near month end, is a question about that line; the entry is flagged once, and the reason quotes the first such line. | No. The line is the question, and the same line in a two-line entry is flagged the same way. No realistic entry was flagged on any seed. |
+| `JET-05` | reads lines | A manual credit to a revenue account, near month end, is a question about that line; the entry is flagged once, and the reason quotes the first such line. | No. The line is the question: a test builds the same revenue credit inside a two-line and a four-line entry and gets the same flag and reason. An entry that both credits and debits the same revenue account is flagged for its credit line, once; none occurred on the development seeds. No realistic entry was flagged on any seed. |
 | `JET-06` | reads the entry | Its total against the approval limit. | No. The limit is on the entry, and the total is what an approver saw. No realistic entry was flagged on any seed. |
 | `JET-07` | reads the entry | Amount, the whole set of debit accounts against the whole set of credit accounts, and the entry's description (its first line's): a re-post repeats all of them. | No. Matching on the whole entry is the question; a multi-line re-post matches itself exactly. No realistic entry was flagged on any seed. |
 | `JET-08` | reads the entry | Read by its pairs (each debit account against each credit account), flagged once when any pair is rare, the reason naming each rare pair. | Fixed. Read as one string of every account, each payroll run and allocation was a combination seen once. After the fix no realistic entry is flagged on any seed. |
 | `JET-09` | reads lines | Counts the quiet days of each account's lines, so an entry is flagged when any of its lines wakes an account. | No. Documented, and kept per line by design. Its only realistic flag on the development seeds is one intercompany entry on seed 303. |
 | `JET-10` | reads the entry | Its total debits against its total credits. | No. Balance is a property of the entry; the generator rounds the cents onto a line, so no realistic entry is unbalanced. |
-| `JET-11` | reads lines | Each line against the lines of its own account; the entry is flagged for any line over the threshold, and the reason quotes the line. | No. The question is how large a line is for its account, and an identical line in a two-line entry is flagged identically. A high rate on allocations and sales invoices is a finding (below). |
+| `JET-11` | reads lines | Each line against the lines of its own account; the entry is flagged for any line over the threshold, and the reason quotes the line. | No, by design: the test's own docstring says "It judges lines". A test puts the same line in a two-line and a four-line entry of one ledger and both are flagged with the same reason. A high rate on allocations and sales invoices is a finding (below). |
 | `JET-12` | reads the entry | Source and keyer from the entry's first line against the approver list. | No. Header fields, constant across an entry's lines on the development seeds. |
 
 ### The sixteen model features
@@ -65,7 +65,7 @@ lines say.
 | `round_1000_remainder` | reads the entry | The entry's total modulo 1,000. | No. |
 | `digit_entropy` | reads the entry | The digits of the entry's total. | No. |
 
-What the review checked, on all four development ledgers: within an entry no line differs in
+What the review checked, by a script run once on the four development ledgers (no test enforces it): within an entry no line differs in
 posting date, entry time, fiscal year, period, source or keyer; the lines' descriptions do differ
 (1,893 entries), which is why an entry's description is its lowest-numbered line's (JET-07 reads
 that one).
@@ -88,9 +88,12 @@ development seed:
 
 ### Development figures
 
-These are the four development seeds' ledgers, read while the fixes were developed. They are not
-the measurement, they say nothing about what a ledger no one has looked at will show, and they
-are not quoted anywhere else. The activity file is evaluation-only and no test reads it.
+The realistic activity is multi-line business a company's books hold (payroll, allocations,
+invoices, bills, payments, accruals, corrections, suspense and intercompany amounts), drawn by one
+generator. These figures are four seeds of that one generator's patterns, written for this project:
+not real books, and not the measurement. They are the four development seeds' ledgers, read while
+the fixes were developed; they say nothing about what a ledger no one has looked at will show, and
+they are not quoted anywhere else. The activity file is evaluation-only and no test reads it.
 
 | Seed | Entries | Realistic entries added | Lines per entry (whole ledger) | Lines per added entry |
 |---|---|---|---|---|
