@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from .ingest import entry_level
+from .jets import _entry_account_pairs
 
 #: Column order is fixed so a fitted model always sees the same matrix.
 FEATURE_COLUMNS = (
@@ -49,6 +50,17 @@ def _freq_encode(series: pd.Series) -> pd.Series:
     """Map each value to how often it occurs, as a proportion of the whole."""
     counts = series.value_counts(normalize=True)
     return series.map(counts).astype(float).fillna(0.0)
+
+
+def _rarest(held: pd.DataFrame, column: str) -> pd.Series:
+    """For each entry, how many entries hold the rarest of its values of ``column``.
+
+    ``held`` has one row per entry and value. On a two-line entry each side has one
+    account and the entry one pair, so this is the count of entries with that value, which
+    is what a frequency encoding of the entry's own value counted.
+    """
+    counts = held[column].value_counts()
+    return held[column].map(counts).astype("int64").groupby(held["entry_id"]).min()
 
 
 def _cyclical(values: pd.Series, period: int) -> tuple[pd.Series, pd.Series]:
@@ -91,21 +103,27 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     """
     entries = entry_level(df)
 
-    # --- per-entry account structure -------------------------------------
-    debits = (
-        df[df["debit"] > 0].groupby("entry_id")["account_code"]
-        .agg(lambda s: "|".join(sorted(set(s)))).rename("debit_accounts")
-    )
-    credits = (
-        df[df["credit"] > 0].groupby("entry_id")["account_code"]
-        .agg(lambda s: "|".join(sorted(set(s)))).rename("credit_accounts")
-    )
-    structure = pd.concat([debits, credits], axis=1).reset_index()
-    structure["account_pair"] = (
-        structure["debit_accounts"].fillna("") + ">" + structure["credit_accounts"].fillna("")
-    )
+    ids = entries["entry_id"]
+    n_entries = len(entries)
 
-    work = entries.merge(structure, on="entry_id", how="left")
+    # --- per-entry account structure -------------------------------------
+    # An entry is read by its pairs, each account it debits against each it credits, as
+    # JET-08 reads it, and by each account on either side: an entry's whole set of accounts
+    # as one string made every payroll run and allocation a combination seen once. Each
+    # frequency is the share of entries holding the entry's rarest pair or account. A share
+    # is a count of entries divided by a number of entries, as value_counts(normalize=True)
+    # divided them, so a two-line entry's values are what they were to the last bit.
+    pairs = _entry_account_pairs(df).drop_duplicates(["entry_id", "pair"])
+    rarest_pair = _rarest(pairs, "pair")
+    # of the entries that hold a pair (an entry of no debit and no credit holds none and
+    # scores 0), as the encoding of the pair string left such an entry out
+    pair_freq = (rarest_pair.reindex(ids) / len(rarest_pair)).fillna(0.0)
+    side_freq: dict[str, pd.Series] = {}
+    for side in ("debit", "credit"):
+        held = df.loc[df[side] > 0, ["entry_id", "account_code"]].drop_duplicates()
+        rarest = _rarest(held, "account_code")
+        # an entry with no account on this side keeps the share of entries with none there
+        side_freq[side] = rarest.reindex(ids).fillna(n_entries - len(rarest)) / n_entries
 
     # --- amount relative to the account it landed in ----------------------
     # Robust z-score in log space, matching JET-11's reasoning: transaction
@@ -133,42 +151,49 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
         .first()
     )
     entry_account = per_entry_account["account_code"]
-    entry_log_amount = np.log10(entries.set_index("entry_id")["entry_amount"].clip(lower=0.01))
+    # The entry is sized by that same line, not by its total: the baseline is one of lines, and
+    # a payroll run's total is far larger than any line of it. A balanced two-line entry's
+    # largest line is its total. A line is never larger than its entry unless a debit or credit
+    # is negative (one entry of the measured held-out ledger credits -318.14 against a debit of
+    # 164.46): such an entry is sized at its amount, as it was.
+    entry_amount = entries.set_index("entry_id")["entry_amount"]
+    largest_line = per_entry_account["abs_amount"].clip(upper=entry_amount)
+    entry_log_amount = np.log10(largest_line.clip(lower=0.01))
 
     med = entry_account.map(stats["median"])
     dev = entry_account.map(mad).replace(0, np.nan)
     amount_z = (0.6745 * (entry_log_amount - med) / dev).fillna(0.0)
 
     # --- assemble ---------------------------------------------------------
-    out = pd.DataFrame(index=work["entry_id"])
+    out = pd.DataFrame(index=entries["entry_id"])
     out.index.name = "entry_id"
 
-    out["log_amount"] = np.log10(work["entry_amount"].clip(lower=0.01)).values
-    out["n_lines"] = work["n_lines"].astype(float).values
+    out["log_amount"] = np.log10(entries["entry_amount"].clip(lower=0.01)).values
+    out["n_lines"] = entries["n_lines"].astype(float).values
 
-    hour_sin, hour_cos = _cyclical(work["entered_hour"], 24)
+    hour_sin, hour_cos = _cyclical(entries["entered_hour"], 24)
     out["hour_sin"] = hour_sin.values
     out["hour_cos"] = hour_cos.values
 
-    dow = work["entered_at"].dt.day_of_week
+    dow = entries["entered_at"].dt.day_of_week
     dow_sin, dow_cos = _cyclical(dow, 7)
     out["dow_sin"] = dow_sin.values
     out["dow_cos"] = dow_cos.values
 
-    month_end = work["posting_date"] + pd.offsets.MonthEnd(0)
-    out["days_to_period_end"] = (month_end - work["posting_date"]).dt.days.astype(float).values
+    month_end = entries["posting_date"] + pd.offsets.MonthEnd(0)
+    out["days_to_period_end"] = (month_end - entries["posting_date"]).dt.days.astype(float).values
 
-    lag = (work["posting_date"].dt.normalize() - work["entered_at"].dt.normalize()).dt.days
+    lag = (entries["posting_date"].dt.normalize() - entries["entered_at"].dt.normalize()).dt.days
     out["posting_lag_days"] = lag.astype(float).values
 
-    out["account_pair_freq"] = _freq_encode(work["account_pair"]).values
-    out["user_freq"] = _freq_encode(work["created_by"]).values
-    out["source_freq"] = _freq_encode(work["source"]).values
-    out["debit_account_freq"] = _freq_encode(work["debit_accounts"].fillna("")).values
-    out["credit_account_freq"] = _freq_encode(work["credit_accounts"].fillna("")).values
+    out["account_pair_freq"] = pair_freq.to_numpy(dtype=float)
+    out["user_freq"] = _freq_encode(entries["created_by"]).values
+    out["source_freq"] = _freq_encode(entries["source"]).values
+    out["debit_account_freq"] = side_freq["debit"].to_numpy(dtype=float)
+    out["credit_account_freq"] = side_freq["credit"].to_numpy(dtype=float)
 
     out["amount_z_in_account"] = amount_z.reindex(out.index).fillna(0.0).values
-    out["round_1000_remainder"] = (work["entry_amount"] % 1000).values
-    out["digit_entropy"] = _digit_entropy(work["entry_amount"]).values
+    out["round_1000_remainder"] = (entries["entry_amount"] % 1000).values
+    out["digit_entropy"] = _digit_entropy(entries["entry_amount"]).values
 
     return out[list(FEATURE_COLUMNS)].astype(float)

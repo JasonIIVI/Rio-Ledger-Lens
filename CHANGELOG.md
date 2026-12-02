@@ -19,6 +19,16 @@ them together with the caveat they need.
   it labelled normal, beside an activity file naming each entry's kind; `test` and `score`
   take `--activity` and print how often each kind is flagged.
 
+### Changed
+- JET-08 judges an entry by its account pairs, each account it debits against each account
+  it credits, and flags it once when any of its pairs is rare, naming those pairs; it judged
+  the entry's whole set of accounts as one string, so every payroll run or allocation was a
+  combination seen once. The model tier reads an entry's accounts the same way and sizes it
+  by its largest line, and an entry's description, user and times come from its
+  lowest-numbered line. Nothing changes on a ledger whose entries are each one debit line and
+  one credit line, as the generator writes them without `--realistic`; on the recorded
+  QuickBooks quarter JET-08 flags 73 entries where it flagged 79.
+
 ## [1.3.0] - 2026-12-01
 
 ### Added

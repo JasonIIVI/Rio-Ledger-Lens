@@ -62,6 +62,33 @@ Deliberately simple. A reviewer can reconstruct any score by hand from the flags
 next to it. A more sophisticated weighting would buy marginal ranking accuracy at the
 cost of the one property that makes a reviewer trust the queue.
 
+## Entries of more than two lines
+
+A journal entry can hold many lines: a payroll run debits wages and employer taxes to several
+accounts and credits withholdings and net pay to several more. Where a question is about the
+entry, the entry is read, not one of its lines and not the order a file lists them in:
+
+- **JET-08** reads an entry by its account pairs, each account it debits against each account it
+  credits. A pair's count is the number of entries that hold it, and an entry is flagged once
+  when any of its pairs occurs in three entries or fewer, its reason naming each rare pair. Read
+  as one string of all its accounts, every payroll run and allocation was a combination seen
+  once, however common each of its pairs. The threshold (`max_occurrences`, 3) is unchanged
+  and was not tuned again (`docs/tuning.md`). An entry with lines on one side only has no pair,
+  and is read by that side's accounts as one string, as before. JET-07 still matches a
+  duplicate on the whole set of accounts: a re-posted entry repeats all of them.
+- **The model tier** reads the same pairs: `account_pair_freq` is the share of entries holding
+  the entry's rarest pair, and `debit_account_freq` and `credit_account_freq` the share holding
+  its rarest debit and its rarest credit account (a side with no account, the share of entries
+  with none there). `amount_z_in_account` measures the entry's largest line, whose account the
+  baseline is taken from, against that account's lines, where it measured the entry's total; a
+  line is never sized above its entry (a negative debit or credit can make one larger).
+- **An entry's description, source, user, dates and times** are its first line's, the one
+  numbered lowest.
+
+On an entry of one debit line and one credit line each reading is the one it replaced. Tests
+check that JET-08's flags and those four columns are what they were, to the last bit, on the
+default ledger, the held-out ledger and the development seeds' ledgers, all of them two-line.
+
 ## Ground truth and evaluation
 
 The generator writes labels to a separate file. Nothing in the detection path reads

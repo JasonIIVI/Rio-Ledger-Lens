@@ -52,6 +52,21 @@ def held_out_raw():
 
 
 @pytest.fixture(scope="session")
+def two_line_ledgers(ledger, held_out_raw):
+    """Every ledger a reading of multi-line entries must leave exactly as it was, prepared: the
+    default ledger, the measured held-out ledger, the held-out ledger of DEV_SEEDS[0] and the
+    ordinary ledgers of the other development seeds. Each entry in them is two lines."""
+    ledgers = {
+        "default": ledger,
+        "held-out": prepare(held_out_raw[0]),
+        f"held-out {DEV_SEEDS[0]}": prepare(generate_ledger(seed=DEV_SEEDS[0], held_out=True)[0]),
+    }
+    for seed in DEV_SEEDS[1:]:
+        ledgers[f"seed {seed}"] = prepare(generate_ledger(seed=seed)[0])
+    return ledgers
+
+
+@pytest.fixture(scope="session")
 def raw_ledger():
     return generate_ledger(start=date(2024, 1, 1), end=date(2025, 12, 31), entries_per_day=10)
 

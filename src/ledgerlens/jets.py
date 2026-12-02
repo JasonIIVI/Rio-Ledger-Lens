@@ -57,6 +57,30 @@ def _entry_pairs(df: pd.DataFrame) -> pd.DataFrame:
     return pairs
 
 
+def _entry_account_pairs(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per distinct (entry, debit account, credit account): each account an entry
+    debits against each account it credits, with ``pair`` as ``"{debit}>{credit}"``.
+
+    A two-line entry has one pair, the one ``_entry_pairs`` gives it. An entry with no account
+    on one side has no pair, and keeps the one row ``_entry_pairs`` gives it: the side it has
+    as one string, the other missing, and a pair that ends or starts with ``>``, which no
+    entry with both sides can hold. Rows come by entry, then pair.
+    """
+    debits = (df.loc[df["debit"] > 0, ["entry_id", "account_code"]].drop_duplicates()
+              .rename(columns={"account_code": "debit_account"}))
+    credits = (df.loc[df["credit"] > 0, ["entry_id", "account_code"]].drop_duplicates()
+               .rename(columns={"account_code": "credit_account"}))
+    pairs = debits.merge(credits, on="entry_id")
+    pairs["pair"] = pairs["debit_account"] + ">" + pairs["credit_account"]
+    sides = _entry_pairs(df)
+    one_sided = sides[sides["debit_accounts"].isna() | sides["credit_accounts"].isna()]
+    if len(one_sided):
+        pairs = pd.concat([pairs, one_sided.rename(columns={
+            "debit_accounts": "debit_account", "credit_accounts": "credit_account"})], ignore_index=True)
+    # The accounts break a tie on the pair, which only an account code holding ">" could make.
+    return pairs.sort_values(["entry_id", "pair", "debit_account", "credit_account"]).reset_index(drop=True)
+
+
 # --- the tests --------------------------------------------------------------
 
 
@@ -232,24 +256,32 @@ def jet_rare_account_pair(df: pd.DataFrame, max_occurrences: int = 3) -> pd.Data
 
     The baseline is learned from the population itself, so the test adapts to
     whatever the entity actually does rather than to a hardcoded expectation.
-    """
-    pairs = _entry_pairs(df)
-    counts = pairs["pair"].value_counts()
-    rare = counts[counts <= max_occurrences].index
-    hit = pairs[pairs["pair"].isin(rare)]
 
-    return _flags([
-        {
-            "entry_id": r.entry_id,
+    An entry is read by its pairs, each account it debits against each account it
+    credits (``_entry_account_pairs``), and a pair's count is the number of entries
+    holding it. Read as one string of all its accounts, a payroll run or an
+    allocation was a combination seen once, however common each of its pairs. An
+    entry is flagged once when any of its pairs is rare, and the reason names each
+    rare pair; a two-line entry's one pair is its set of accounts, so it is read as
+    it always was.
+    """
+    pairs = _entry_account_pairs(df)
+    counts = pairs.drop_duplicates(["entry_id", "pair"])["pair"].value_counts()
+    held = pairs.assign(n=pairs["pair"].map(counts).astype("int64"))
+    rare = held[held["n"] <= max_occurrences]
+
+    rows = []
+    for entry_id, group in rare.groupby("entry_id", sort=True):
+        named = "; ".join(f"Debit {r.debit_account} / credit {r.credit_account} occurs only {int(r.n)} time(s)"
+                          for r in group.itertuples())
+        rows.append({
+            "entry_id": entry_id,
             "test_id": "JET-08",
             "test_name": "Rare account combination",
             "severity": MEDIUM,
-            "reason": f"Debit {r.debit_accounts} / credit {r.credit_accounts} occurs only {int(counts[r.pair])} time(s) in the population. "
-                      "Understand the business purpose."
-                      ,
-        }
-        for r in hit.itertuples()
-    ])
+            "reason": named + " in the population. Understand the business purpose.",
+        })
+    return _flags(rows)
 
 
 def jet_dormant_account(df: pd.DataFrame, dormant_days: int = 120) -> pd.DataFrame:

@@ -132,6 +132,12 @@ no false positive, because four of the seven drew the same odd pair, which then 
 four times and is no longer rare at 3. Choosing 5 would fit the generator's draw, not a
 ledger, so the default stays.
 
+Since week 7 JET-08 reads an entry by its account pairs (each account it debits against each
+account it credits, a pair's count being the entries that hold it, and an entry flagged when
+any of its pairs is rare) rather than by its whole set of accounts as one string. The setting
+was not swept again or changed, and the rows above are unchanged, because every entry of the
+default ledger is two lines, whose one pair is its set of accounts.
+
 ### JET-09 — dormant account activity (`dormant_days`)
 
 | dormant_days | flags raised | entries flagged | of them injected anomalies | precision (per entry) | its own archetype caught |

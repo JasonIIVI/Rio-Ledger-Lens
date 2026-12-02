@@ -1538,3 +1538,53 @@ References inside the moved bullets to "this file", the module table or a rule n
   without `--activity` every output is what it was. README, CHANGELOG and CLAUDE.md say what is
   new and that the measurement is still to come, and no figure from a realistic ledger is
   quoted anywhere. Version unchanged (1.3.0).
+- **The multi-line reading (week 7, PR B, `week7/multi-line-reading`, after v1.3.0)** — the
+  fixes for entries of more than two lines, the first part. Every synthetic ledger was two-line,
+  and there three readings gave what a question about the entry asks; on a longer entry they did
+  not. JET-08 read an entry's whole set of debit accounts against its whole set of credit
+  accounts as one string, so every payroll run and allocation was a combination seen once,
+  however common each of its pairs; the model's `account_pair_freq`, `debit_account_freq` and
+  `credit_account_freq` frequency-encoded the same strings; `amount_z_in_account` compared the
+  entry's total with a baseline of lines; and `ingest.entry_level` took an entry's description,
+  source, user, dates and times from whichever line the file listed first. Now
+  `jets._entry_account_pairs` gives one row per distinct (entry, debit account, credit account),
+  and JET-08 counts a pair by the entries holding it and flags an entry once when any of its
+  pairs occurs in `max_occurrences` entries or fewer (3, unchanged, not swept again), the reason
+  naming each rare pair in pair order, joined by "; " (one rare pair reads as before, byte for
+  byte). The pair frequency is the share of the entries holding a pair that hold the entry's
+  rarest pair, and each side's the share of entries holding its rarest account there.
+  `amount_z_in_account` measures the entry's largest line, the line whose account it already
+  used, never above the entry's amount. `entry_level` sorts the lines by `line_no` before
+  grouping (stable, so a repeated number keeps the file's order). An entry with lines on one
+  side only has no pair: JET-08 and the pair frequency keep the set reading for it (JET-08's
+  reason still prints the missing side as `<NA>`), and the missing side's frequency is the share
+  of entries with none there, as before. JET-07 keeps `_entry_pairs`, by design. Two departures
+  from the plan, both for its condition: the largest line is capped at the entry's amount,
+  because the measured held-out ledger has an entry (`JE-2025-005094`) that debits 164.46 and
+  credits -318.14, whose larger line by absolute amount is not its amount, and uncapped its
+  `amount_z_in_account` moved; and JET-08's flags come in id order, where the set reading put an
+  entry with credit lines only after all the others (no ledger the generator writes has one).
+  The condition, nothing moved on a ledger of one debit line and one credit line per entry, is
+  held by tests that compare with copies of the old code: JET-08's flags at four settings and
+  the four columns, to the last bit, on the default ledger, the measured held-out ledger, the
+  held-out ledger of the first development seed and the ordinary ledgers of the other three (a
+  session fixture, `two_line_ledgers`). And by a scratch comparison from a worktree of
+  `59b12e8`: `test --labels --top 25 --out`, `score --labels --out`, `summary` in three formats
+  and with a materiality, and `report` with and without the model, on the default and held-out
+  ledgers (and `test` and `score` on the four development-seed ledgers), printed the same bytes
+  on 3.9 and 3.12, and the workpapers matched cell for cell but for the time they were
+  prepared; `test` and `score` on a ledger of 100,569 entries printed the same bytes in 5.6 s
+  and 9.2 s, where they took 5.4 s and 8.9 s (one run each, 3.12). On the recorded QuickBooks
+  quarter JET-08 flags 73 entries where it flagged 79, and 75 of the 116 entries are flagged
+  where 81 were: four entries of more than two lines are no longer flagged, and two two-line
+  entries whose pair the longer entries also hold; 15 reasons changed, 13 of them on longer
+  entries. The tier table's "rules only" row reads 73 (was 79) and "neither" 41 (was 35); the
+  model's budget holds the same two entries, and other entries' model scores moved.
+  `tests/test_cli.py` and the README pin the new figures, and the README's paragraph says how
+  JET-08 and the model read a longer entry. Nine new tests (four in `test_jets.py`, four in
+  `test_features.py`, one in `test_ingest.py`): six fail on `59b12e8`, and the other three (the
+  two equality tests and the capped line) pass there, as they must, since they pin what may not
+  move. 14 mutants, run one at a time on a scratch copy, are each killed by a named test (one,
+  the pairs ordered by credit account first, survived the first run, and the reason test gained
+  a case for it). `docs/methodology.md` has a section on entries of more than two lines, and
+  `docs/tuning.md` a paragraph under JET-08's sweep. Version unchanged (1.3.0).
