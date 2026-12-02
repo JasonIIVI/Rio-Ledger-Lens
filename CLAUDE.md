@@ -231,13 +231,14 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
     is merged;
     a defect found then is disclosed in `docs/limitations.md`, not fixed. A later change that
     moves the held-out figures labels the new ones "re-measured, no longer held out".
-11. **The realistic figures are the ones measured at the freeze.** The realistic ledger is
-    generated once, from the commit tagged `realistic-freeze`, with `REALISTIC_SEED`, and
-    nothing is tuned on it. Before the measurement no test generates with that seed (a conftest
-    guard, removed with it). After the tag no commit touches `src/` or `app.py` until the
-    measurement is merged; a defect found then is disclosed in `docs/realistic.md`, not fixed.
-    What is reported is registered there first. A later change that moves the realistic figures
-    labels the new ones "re-measured".
+11. **The realistic figures are the ones measured at the freeze.** Nothing is generated with
+    `REALISTIC_SEED` before the tag `realistic-freeze`; each of the two ledgers on it (the
+    realistic one and the ordinary one) is generated once, from the tag, and nothing is tuned
+    on the seed. Before the measurement no test generates with that seed (a conftest guard,
+    removed with it). After the tag no commit touches `src/` or `app.py` until the measurement
+    is merged; a defect found then is disclosed in `docs/realistic.md`, not fixed. What is
+    reported is registered there first. A later change that moves the realistic figures labels
+    the new ones "re-measured".
 
 ## The honest framing of the results
 

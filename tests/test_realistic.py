@@ -636,44 +636,78 @@ def test_realistic_doc_names_the_known_simplifications():
 
 def test_the_registration_is_complete():
     """The measurement is registered before it is made: the section names the seed, both ledgers,
-    the commands, every figure to be reported and how it is read, the environment and the
-    caveat, so what is reported cannot be shaped after the fact."""
+    the four commands line for line, every figure to be reported and how it is read, the
+    environment and the caveat, so what is reported cannot be shaped after the fact."""
     text = _doc_text()
     assert "\n## Registration" in text, "docs/realistic.md has no Registration section"
     section = text.split("\n## Registration", 1)[1].split("\n## ", 1)[0]
-    flat = " ".join(section.split()).lower()
+    lines = [line.strip() for line in section.splitlines()]
+    flat = " ".join(" ".join(line.lstrip("> ") for line in lines).split()).lower()
+    seed = str(realistic.REALISTIC_SEED)
+    m, o = "out/realistic-measurement/M", "out/realistic-measurement/O"
+    # Each command is a line of its own in a code block, as it will be typed.
+    commands = [
+        f"ledgerlens test {m}/realistic-ledger.csv --labels {m}/realistic-labels.csv"
+        f" --activity {m}/realistic-activity.csv",
+        f"ledgerlens score {m}/realistic-ledger.csv --labels {m}/realistic-labels.csv"
+        f" --activity {m}/realistic-activity.csv",
+        f"ledgerlens test {o}/ledger.csv --labels {o}/labels.csv",
+        f"ledgerlens score {o}/ledger.csv --labels {o}/labels.csv",
+    ]
+    for command in commands:
+        assert command in lines, f"the registration has no line {command!r}"
+    for generate in (f"ledgerlens generate --realistic --out-dir {m}",
+                     f"ledgerlens generate --seed {seed} --out-dir {o}"):
+        assert generate in " ".join(section.split()), f"no generate line {generate!r}"
+    for version in ("Python 3.9", "Python 3.12"):
+        assert version in section, f"the environment does not name {version}"
+    # The two kinds of false positive are each their own bullet, with their own tests.
+    kinds = {
+        "multi-line handling": ("JET-08", "JET-11"),
+        "ordinary keying patterns": ("JET-07", "JET-12", "JET-02", "JET-03", "JET-04"),
+    }
+    for kind, ids in kinds.items():
+        bullets = [line for line in lines if line.startswith("- false positives from")
+                   and f"**{kind}" in line]
+        assert len(bullets) == 1, f"no bullet for the false positives from {kind}"
+        start = lines.index(bullets[0])
+        block = " ".join(lines[start:start + 3])
+        block = block.split("- false positives from", 2)
+        block = "- false positives from" + (block[1] if len(block) > 1 else "")
+        for test_id in ids:
+            assert test_id in block, f"the {kind} bullet does not name {test_id}"
+    assert "JET-07, JET-12 and the time-of-keying tests" in " ".join(section.split())
     needed = [
-        str(realistic.REALISTIC_SEED),
+        seed,
         "nothing has been generated with it",
-        "ledgerlens generate --realistic --out-dir M",
-        f"ledgerlens generate --seed {realistic.REALISTIC_SEED} --out-dir O",
-        "ledgerlens test",
-        "ledgerlens score",
-        "--labels",
-        "--activity",
         "byte-identical",
         "sha256",
         "ledger_digest",
         "realistic-freeze",
         "PYTHONPATH",
-        "one seed",
-        "written for this project",
-        "not real books",
+        "git check-ignore",
+        "which ledgerlens",
+        "status --porcelain",
+        "pyarrow",
+        "one seed of patterns written for this project: not real books",
         "re-measured",
-        # the figures of the design's "What will be reported"
+        "nothing is regenerated",
+        "rule flags only",
+        "the same line or entry, in two-line form, answered differently",
+        "true_anomalies",
+        "no single cut is headlined",
+        "own budget size",
+        "jet-07, jet-08, jet-09, jet-11",
+        "precision by test",
+        "the whole ledger",
+        "stripped of the added ones, equal o",
         "precision",
-        "recall",
         "recall by archetype",
-        "flags on the realistic activity by type",
-        "false positives",
-        "JET-08, JET-11 and the model",
-        "JET-07, JET-12 and the time-of-keying tests",
         "tier comparison",
         "lift",
         "n_lines",
         "posting_lag_days",
-        "dropped as constant",
-        "entries, lines and mean lines per entry",
+        "false positives",
     ]
     for phrase in needed:
         assert phrase.lower() in flat, f"the registration does not say {phrase!r}"
