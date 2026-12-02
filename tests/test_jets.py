@@ -493,3 +493,46 @@ def test_a_one_sided_entry_keeps_the_set_reading():
     assert flags.sort_values("entry_id").to_dict("records") == old.sort_values("entry_id").to_dict("records")
     pairs = jets._entry_account_pairs(lines).set_index("entry_id")["pair"]
     assert (pairs["DEBITS"], pairs["CREDITS"]) == ("6000|6100>", ">1300")
+
+
+def test_a_one_sided_entry_keeps_every_reading_it_had():
+    """An entry with debit lines only or credit lines only keeps the reading it had in full:
+    JET-08's flag and the three account frequencies are what the set reading gives, whatever
+    else the ledger holds, and it is sized at its amount. A two-line entry of two debit lines is
+    a two-line entry, so nothing about it may move. Here the two-sided MULTI shares DEBITS's
+    debit accounts and CREDITS's credit accounts as sets, and MULTI2 holds DEBIT1's one debit
+    account among others: the set reading counts the first and not the second."""
+    from test_features import PAIR_AND_SIZE, _set_reading_of_pair_and_size
+
+    from ledgerlens.features import build_features
+
+    one_sided = {
+        "DEBITS": [("DEBITS", "6000", 100.0, 0.0), ("DEBITS", "6100", 50.0, 0.0)],
+        "DEBIT1": [("DEBIT1", "6200", 70.0, 0.0), ("DEBIT1", "6200", 30.0, 0.0)],
+        "CREDITS": [("CREDITS", "1300", 0.0, 70.0), ("CREDITS", "2100", 0.0, 30.0)],
+    }
+    # 6000's amounts spread, so its baseline has a spread and DEBITS's size shows in its z
+    spread = [row for n, amount in enumerate((10.0, 100.0, 1000.0, 10000.0))
+              for row in ((f"S{n}", "6000", amount, 0.0), (f"S{n}", "1300", 0.0, amount))]
+    rows = (spread + _common("6200", "1300", 4)
+            + [("MULTI", "6000", 60.0, 0.0), ("MULTI", "6100", 40.0, 0.0),
+               ("MULTI", "1300", 0.0, 80.0), ("MULTI", "2100", 0.0, 20.0),
+               ("MULTI2", "6200", 50.0, 0.0), ("MULTI2", "6300", 50.0, 0.0),
+               ("MULTI2", "1300", 0.0, 100.0)]
+            + [row for lines in one_sided.values() for row in lines])
+    lines = _lines(rows)
+    new, old = build_features(lines), _set_reading_of_pair_and_size(lines)
+    flags = jets.jet_rare_account_pair(lines).set_index("entry_id")
+    before = _set_reading_of_rare_pairs(lines).set_index("entry_id")
+    for entry_id in one_sided:
+        for column in PAIR_AND_SIZE:
+            assert new.loc[entry_id, column] == old.loc[entry_id, column], (entry_id, column)
+        assert flags.loc[entry_id].to_dict() == before.loc[entry_id].to_dict(), entry_id
+    assert new.loc["DEBITS", "amount_z_in_account"] != 0.0  # sized at 150, its two lines, not at 100
+    n = len(new)
+    assert (new.loc["DEBITS", "debit_account_freq"], new.loc["CREDITS", "credit_account_freq"]) == (2 / n, 2 / n)
+    assert new.loc["DEBIT1", "debit_account_freq"] == 5 / n  # the four common 6200 entries and itself
+    # a two-sided entry still reads by accounts: 6200 is held by the four common entries, MULTI2,
+    # and DEBIT1, whose one debit account is its whole debit side
+    assert new.loc["C-6200-1300-0", "debit_account_freq"] == 6 / n
+    assert old.loc["C-6200-1300-0", "debit_account_freq"] == 5 / n

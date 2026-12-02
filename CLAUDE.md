@@ -66,10 +66,11 @@ there.
   its account pairs (each debit account against each credit account, a pair counted by the
   entries holding it) and flags it once when any pair is rare, threshold unchanged; the
   model's pair features take the entry's rarest pair or account and `amount_z_in_account`
-  its largest line (never above the entry's amount); `entry_level` takes an entry's first
-  fields from its lowest `line_no`. On the default, held-out and development-seed ledgers
-  nothing moves (tests compare with copies of the old code); on the recorded QuickBooks
-  quarter JET-08 flags 73 entries where it flagged 79.
+  its largest line, capped at the entry's amount; an entry with lines on one side only keeps
+  every reading it had; `entry_level` takes an entry's first fields from its lowest
+  `line_no`. On the default, held-out and development-seed ledgers nothing moves (tests
+  compare with copies of the old code); on the recorded QuickBooks quarter JET-08 flags 73
+  entries where it flagged 79.
 
 **Decided by the maintainer, still in force:**
 
@@ -109,7 +110,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1559 tests on 3.9 (1 skipped) / 1579 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1560 tests on 3.9 (1 skipped) / 1580 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth

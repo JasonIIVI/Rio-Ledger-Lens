@@ -73,15 +73,19 @@ entry, the entry is read, not one of its lines and not the order a file lists th
   when any of its pairs occurs in three entries or fewer, its reason naming each rare pair. Read
   as one string of all its accounts, every payroll run and allocation was a combination seen
   once, however common each of its pairs. The threshold (`max_occurrences`, 3) is unchanged
-  and was not tuned again (`docs/tuning.md`). An entry with lines on one side only has no pair,
-  and is read by that side's accounts as one string, as before. JET-07 still matches a
-  duplicate on the whole set of accounts: a re-posted entry repeats all of them.
+  and was not tuned again (`docs/tuning.md`). JET-07 still matches a duplicate on the whole
+  set of accounts: a re-posted entry repeats all of them.
 - **The model tier** reads the same pairs: `account_pair_freq` is the share of entries holding
   the entry's rarest pair, and `debit_account_freq` and `credit_account_freq` the share holding
-  its rarest debit and its rarest credit account (a side with no account, the share of entries
-  with none there). `amount_z_in_account` measures the entry's largest line, whose account the
-  baseline is taken from, against that account's lines, where it measured the entry's total; a
-  line is never sized above its entry (a negative debit or credit can make one larger).
+  its rarest debit and its rarest credit account. `amount_z_in_account` measures the entry's
+  largest line, capped at the entry's amount, against the lines of that line's account, where it
+  measured the entry's total. The cap is there because a negative debit or credit can make a
+  line larger than its entry (the measured held-out ledger has one such entry).
+- **An entry with lines on one side only** (debit lines and no credit line, or the reverse) has
+  no pair, and keeps every reading it had: JET-08 and `account_pair_freq` read that side's
+  accounts as one string, each side's frequency is the share of entries whose accounts there
+  are the same set (or, for the side it lacks, the share with none there), and it is sized at
+  its amount. Where another entry's rarest account is counted, it counts once, by that string.
 - **An entry's description, source, user, dates and times** are its first line's, the one
   numbered lowest.
 

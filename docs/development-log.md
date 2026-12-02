@@ -1554,16 +1554,22 @@ References inside the moved bullets to "this file", the module table or a rule n
   byte). The pair frequency is the share of the entries holding a pair that hold the entry's
   rarest pair, and each side's the share of entries holding its rarest account there.
   `amount_z_in_account` measures the entry's largest line, the line whose account it already
-  used, never above the entry's amount. `entry_level` sorts the lines by `line_no` before
+  used, capped at the entry's amount. `entry_level` sorts the lines by `line_no` before
   grouping (stable, so a repeated number keeps the file's order). An entry with lines on one
-  side only has no pair: JET-08 and the pair frequency keep the set reading for it (JET-08's
-  reason still prints the missing side as `<NA>`), and the missing side's frequency is the share
-  of entries with none there, as before. JET-07 keeps `_entry_pairs`, by design. Two departures
-  from the plan, both for its condition: the largest line is capped at the entry's amount,
-  because the measured held-out ledger has an entry (`JE-2025-005094`) that debits 164.46 and
-  credits -318.14, whose larger line by absolute amount is not its amount, and uncapped its
-  `amount_z_in_account` moved; and JET-08's flags come in id order, where the set reading put an
-  entry with credit lines only after all the others (no ledger the generator writes has one).
+  side only has no pair and keeps every reading it had, as the plan's review focus asked: JET-08
+  and the pair frequency read that side's accounts as one string (JET-08's reason still prints
+  the missing side as `<NA>`), each side's frequency is the share of entries whose accounts
+  there are the same set (or, for the side it lacks, the share with none there), it is sized at
+  its amount, and it counts once, by that string, toward another entry's rarest account, so a
+  two-line entry of two debit lines moves nothing. (The first version read the side such an
+  entry has by its rarest account and sized it by its largest line; it was ruled before review
+  that a two-line entry of two debit lines is a two-line entry.) JET-07 keeps `_entry_pairs`, by
+  design. Two departures from the plan, both for its condition: the largest line is capped at
+  the entry's amount, because a negative debit or credit can make a line larger than its entry
+  (the measured held-out ledger's `JE-2025-005094` debits 164.46 and credits -318.14, and
+  uncapped, its `amount_z_in_account` moved; with no credit line it is now also one-sided); and
+  JET-08's flags come in id order, where the set reading put an entry with credit lines only
+  after all the others (no ledger the generator writes has one).
   The condition, nothing moved on a ledger of one debit line and one credit line per entry, is
   held by tests that compare with copies of the old code: JET-08's flags at four settings and
   the four columns, to the last bit, on the default ledger, the measured held-out ledger, the
@@ -1581,10 +1587,12 @@ References inside the moved bullets to "this file", the module table or a rule n
   entries. The tier table's "rules only" row reads 73 (was 79) and "neither" 41 (was 35); the
   model's budget holds the same two entries, and other entries' model scores moved.
   `tests/test_cli.py` and the README pin the new figures, and the README's paragraph says how
-  JET-08 and the model read a longer entry. Nine new tests (four in `test_jets.py`, four in
-  `test_features.py`, one in `test_ingest.py`): six fail on `59b12e8`, and the other three (the
+  JET-08 and the model read a longer entry. Ten new tests (five in `test_jets.py`, four in
+  `test_features.py`, one in `test_ingest.py`): seven fail on `59b12e8`, and the other three (the
   two equality tests and the capped line) pass there, as they must, since they pin what may not
   move. 14 mutants, run one at a time on a scratch copy, are each killed by a named test (one,
   the pairs ordered by credit account first, survived the first run, and the reason test gained
-  a case for it). `docs/methodology.md` has a section on entries of more than two lines, and
+  a case for it), and so are eight of the revised features (a one-sided entry's side read by its
+  rarest account, counted by its accounts, not counted, or sized by its largest line; and four of
+  the fourteen run again). `docs/methodology.md` has a section on entries of more than two lines, and
   `docs/tuning.md` a paragraph under JET-08's sweep. Version unchanged (1.3.0).

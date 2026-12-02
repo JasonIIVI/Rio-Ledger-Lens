@@ -253,27 +253,40 @@ def test_a_multi_line_entry_is_sized_by_its_largest_line():
     assert old == pytest.approx(0.6745 * (np.log10(400) - 2) / 0.5)  # the total, log 2.60
 
 
-def test_a_line_larger_than_its_entry_is_sized_at_the_entry():
-    """A negative credit makes a line's absolute amount larger than the entry it is in (the
-    measured held-out ledger has one: 164.46 debited, -318.14 credited). Such an entry is sized
-    at its amount, as it was, in the account of its largest line."""
-    rows = _entry("NEG", ("6900", 164.46, 0.0), ("1000", 0.0, -318.14)) + _two_line_entries(
-        [("G1", "6000", "1000", 10.0), ("G2", "6000", "1000", 100.0), ("G3", "6000", "1000", 1000.0)])
-    tiny = _ledger(rows)
-    z = build_features(tiny).loc["NEG", "amount_z_in_account"]
-    assert z == _set_reading_of_pair_and_size(tiny).loc["NEG", "amount_z_in_account"]
-    # account 1000's log amounts: 1, 2, 3 and log 318.14 (median 2.25, MAD 0.5)
-    logged = sorted([1.0, 2.0, 3.0, np.log10(318.14)])
+def _z_of(amount, logged):
+    """The robust z of a log amount against a baseline of four log amounts."""
+    logged = sorted(logged)
     median = (logged[1] + logged[2]) / 2
     spread = sorted(abs(v - median) for v in logged)
-    assert z == pytest.approx(0.6745 * (np.log10(164.46) - median) / ((spread[1] + spread[2]) / 2))
+    return 0.6745 * (np.log10(amount) - median) / ((spread[1] + spread[2]) / 2)
+
+
+def test_a_line_larger_than_its_entry_is_sized_at_the_entry():
+    """A negative debit or credit can make a line's absolute amount larger than the entry it is
+    in. Here TWO's 150 credit outweighs its side's total, 100, because another credit there is
+    -50: a line is never sized above its entry, so TWO is sized at 100, as it was, in the
+    account of its largest line. The measured held-out ledger's JE-2025-005094 (NEG here)
+    debits 164.46 and credits -318.14: with no credit line it is one-sided, and keeps its
+    amount as every one-sided entry does."""
+    baseline = _two_line_entries([(f"G{n}", "6000", "2000", amount)
+                                  for n, amount in enumerate((10.0, 100.0, 1000.0))])
+    rows = (_entry("TWO", ("6900", 100.0, 0.0), ("2000", 0.0, 150.0), ("2100", 0.0, -50.0))
+            + _entry("NEG", ("6900", 164.46, 0.0), ("2000", 0.0, -318.14)) + baseline)
+    tiny = _ledger(rows)
+    got, old = build_features(tiny), _set_reading_of_pair_and_size(tiny)
+    for entry_id in ("TWO", "NEG"):  # each in account 2000, its largest line's
+        assert got.loc[entry_id, "amount_z_in_account"] == old.loc[entry_id, "amount_z_in_account"]
+    alone = _ledger(rows[:3] + baseline)  # TWO without NEG: a baseline of four
+    assert build_features(alone).loc["TWO", "amount_z_in_account"] == pytest.approx(
+        _z_of(100.0, [1.0, 2.0, 3.0, np.log10(150.0)]))
 
 
 def test_a_multi_line_entry_is_read_by_its_rarest_pair_and_accounts():
     """Each debit account an entry touches against each credit account is a pair. The pair
     frequency is the share of entries holding the entry's rarest pair, and each side's the share
     of entries holding its rarest account there. An entry with one side only has no pair and
-    keeps the reading it had, its side as one string; a side with no account keeps the share
+    keeps the reading it had in full, its side as one string, which is also how it counts
+    toward another entry's rarest account; a side with no account keeps the share
     of entries with none there; an entry of no debit and no credit holds no pair at all."""
     rows = (_two_line_entries([(f"A{n}", "6000", "1300", 100.0) for n in range(5)]
                               + [(f"B{n}", "6100", "1300", 100.0) for n in range(3)])
@@ -292,10 +305,11 @@ def test_a_multi_line_entry_is_read_by_its_rarest_pair_and_accounts():
     assert X.loc["B0", "account_pair_freq"] == 4 / holding_a_pair
     assert X.loc["ONLY", "account_pair_freq"] == 1 / holding_a_pair == old.loc["ONLY", "account_pair_freq"]
     assert X.loc["ZERO", "account_pair_freq"] == 0.0 == old.loc["ZERO", "account_pair_freq"]
-    # debits: 6000 in seven entries, 6100 in five, 6900 in one; ZERO has none, alone in that
+    # debits: 6000 in six entries, 6100 in four, 6900 in one (ONLY counts as "6000|6100", held
+    # by it alone); ZERO has none, alone in that
     assert X.loc["ALLOC", "debit_account_freq"] == 1 / entries
-    assert X.loc["ONLY", "debit_account_freq"] == 5 / entries  # its rarest account, not its string
-    assert X.loc["A0", "debit_account_freq"] == 7 / entries
+    assert X.loc["ONLY", "debit_account_freq"] == 1 / entries == old.loc["ONLY", "debit_account_freq"]
+    assert X.loc["A0", "debit_account_freq"] == 6 / entries
     assert X.loc["ZERO", "debit_account_freq"] == 1 / entries == old.loc["ZERO", "debit_account_freq"]
     # credits: 1300 in nine entries; ONLY and ZERO have none
     assert X.loc["ALLOC", "credit_account_freq"] == 9 / entries
