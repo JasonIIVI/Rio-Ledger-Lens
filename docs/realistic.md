@@ -159,3 +159,109 @@ feature, because no test or feature reads an account balance.
 
 No test or feature reads an account balance: the twelve tests read an entry's amounts, accounts
 and header, and a line's amount within its account, and the model's features read the same.
+
+## Registration
+
+This section is written before the measurement and fixes what will be reported and how, so the
+figures cannot be shaped after they are seen. The realistic ledger is measured once, on the
+held-back seed `REALISTIC_SEED`, which is 20261202. Nothing has been generated with it: no
+test, no command, no review. Until the measurement a guard in `tests/conftest.py` fails any
+test that generates with it, and the guard is removed in the measurement's commit. The code is
+frozen first, under the annotated tag `realistic-freeze`; after the tag no commit touches `src/`
+or `app.py` until the measurement is merged, and a defect found then is disclosed here, not
+fixed.
+
+### The two ledgers measured
+
+- **The realistic ledger:** `ledgerlens generate --realistic --out-dir M`. It uses
+  `REALISTIC_SEED` by default, and writes `realistic-ledger.csv`, `realistic-labels.csv` and
+  `realistic-activity.csv`. The command's printed counts give the realistic entries added and
+  the mean lines per added entry; the entries, lines and mean lines per entry of the whole
+  ledger are read from the file (`test`'s own population line gives the entries).
+- **The ordinary ledger of the same seed:** `ledgerlens generate --seed 20261202 --out-dir O`.
+  Taking the realistic activity out of the first gives back this one, entry for entry, so a
+  difference between the two is the activity's alone.
+
+No `.controls.json` sits beside either ledger, so both are measured against the synthetic
+company's controls. Nothing is tuned on either.
+
+### The commands
+
+On the realistic ledger, with the activity file (evaluation only; detection never reads it):
+
+```
+ledgerlens test M/realistic-ledger.csv --labels M/realistic-labels.csv --activity M/realistic-activity.csv
+ledgerlens score M/realistic-ledger.csv --labels M/realistic-labels.csv --activity M/realistic-activity.csv
+```
+
+On the ordinary ledger, with no activity file (it has none):
+
+```
+ledgerlens test O/ledger.csv --labels O/labels.csv
+ledgerlens score O/ledger.csv --labels O/labels.csv
+```
+
+### What is reported
+
+Every figure below is reported whatever it is, with the ordinary ledger's beside it.
+
+- **Entries, lines and mean lines per entry** of each ledger, with the count of realistic entries
+  added and their mean lines. The mean must be above two for the measurement to be of
+  multi-line books at all.
+- **Rule tier:** precision, recall and recall by archetype for the eleven anomaly types, on the
+  realistic ledger beside the ordinary ledger's. The eleven archetypes are the old ones, and their
+  figures stay partly circular as before (`evaluate.DETECTION_CAVEAT` prints beside them).
+  A difference is read as what the added activity does to the tests' answers on the ordinary
+  entries (JET-08, JET-11 and the model read the population) and to precision, which counts every
+  false flag.
+- **Flags on the realistic activity by type**, as `test --activity` prints them, read as false
+  positives, since every added entry is legitimate and labelled normal. They are read as two
+  kinds, named before the measurement:
+  - false positives from **multi-line handling**: JET-08, JET-11 and the model. These say whether
+    the pair reading and the line reading hold up on entries of more than two lines. The
+    development seeds already show JET-11 on a third of allocations and a few percent of sales
+    invoices, which is a finding about lines large for their account, not a misreading.
+  - false positives from **ordinary keying patterns that realistic activity has more of**:
+    JET-07, JET-12 and the time-of-keying tests (JET-02, JET-03 and JET-04). They would fire in a
+    two-line entry keyed the same way, and say nothing about multi-line reading.
+  Any other test that flags an added entry is reported under its own name and not placed in
+  either kind.
+- **Model tier:** the tier comparison (flagged by the rules, by the model, by both, by neither)
+  and lift on the realistic ledger beside the ordinary ledger's, and whether `n_lines` and
+  `posting_lag_days` are still dropped as constant (the model's report lists what it drops). On
+  the ordinary ledger both are constant; on the realistic one they are expected to vary.
+- The model tier is not a measurement of detection on legitimate multi-line books: the realistic
+  ledger carries no new anomaly type, so its figures are about false positives and about the
+  tiers' agreement.
+
+### The caveat that travels with every realistic figure
+
+The realistic activity is multi-line business a company's books hold (payroll, allocations,
+invoices, bills, payments, accruals, corrections, suspense and intercompany amounts), drawn by
+one generator. The figures are one seed of patterns written for this project: not real books,
+and no evidence about any company's. The existing detection and model-tier caveats print beside
+the figures they qualify, as they do everywhere else, and the realistic one is quoted with every
+realistic figure wherever it is repeated.
+
+### The environment
+
+Every command runs from a git worktree of the `realistic-freeze` tag with `PYTHONPATH` set to
+that worktree's `src` (the venvs' editable install is another checkout's code), and one
+`python -c` line in each environment prints `ledgerlens.__file__`, `ledgerlens.__version__`,
+Python, numpy, pandas and scikit-learn, beside `git rev-parse HEAD`. There are two environments,
+Python 3.9 and Python 3.12. Each ledger is generated once, in the 3.12 environment; the sha256 of
+every generated file is recorded at generation, and the realistic ledger's `ledger_digest`
+becomes the pin of the reproduction test. Then `test` and `score` run on those same files in both
+environments, and their outputs must be byte-identical across the two Pythons. If any figure
+differs, that is said, and neither is chosen.
+
+### After the measurement
+
+The outputs of the commands above are pasted below this registration, as printed and dated, in
+the measurement's commit, which also removes the conftest guard. The measured ledger becomes a
+session fixture pinned by its digest, and a test runs the commands again and compares with what
+was printed, so a different platform reproduces the figures or fails. Nothing is tuned on
+`REALISTIC_SEED`: a threshold, a test or the generator is never changed for what it shows. A
+later change that moves the realistic figures labels the new ones "re-measured", never
+the figures measured at the freeze. The README's two-line limitation stays as written until
+then, and is rewritten once, in the release that carries the measurement.

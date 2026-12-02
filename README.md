@@ -787,6 +787,8 @@ the held-out measurement was registered before it was made, and what was seen be
 - The generator writes two-line journal entries only, which also keeps two model features
   (`n_lines`, `posting_lag_days`) constant on synthetic data. A QuickBooks pull does have
   multi-line entries, but far too few entries for the model tier to mean anything.
+  `generate --realistic` adds multi-line activity; what will be measured on it, and how, is
+  registered before the measurement in [docs/realistic.md](docs/realistic.md#registration).
 - A company's controls are one approver list and one approval limit for every entry: no
   approval tiers by amount or account, no limit per user, and no effective dates (a list that
   changed during the year is applied to the whole year). With no controls file beside a

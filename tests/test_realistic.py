@@ -634,6 +634,51 @@ def test_realistic_doc_names_the_known_simplifications():
         assert phrase in text
 
 
+def test_the_registration_is_complete():
+    """The measurement is registered before it is made: the section names the seed, both ledgers,
+    the commands, every figure to be reported and how it is read, the environment and the
+    caveat, so what is reported cannot be shaped after the fact."""
+    text = _doc_text()
+    assert "\n## Registration" in text, "docs/realistic.md has no Registration section"
+    section = text.split("\n## Registration", 1)[1].split("\n## ", 1)[0]
+    flat = " ".join(section.split()).lower()
+    needed = [
+        str(realistic.REALISTIC_SEED),
+        "nothing has been generated with it",
+        "ledgerlens generate --realistic --out-dir M",
+        f"ledgerlens generate --seed {realistic.REALISTIC_SEED} --out-dir O",
+        "ledgerlens test",
+        "ledgerlens score",
+        "--labels",
+        "--activity",
+        "byte-identical",
+        "sha256",
+        "ledger_digest",
+        "realistic-freeze",
+        "PYTHONPATH",
+        "one seed",
+        "written for this project",
+        "not real books",
+        "re-measured",
+        # the figures of the design's "What will be reported"
+        "precision",
+        "recall",
+        "recall by archetype",
+        "flags on the realistic activity by type",
+        "false positives",
+        "JET-08, JET-11 and the model",
+        "JET-07, JET-12 and the time-of-keying tests",
+        "tier comparison",
+        "lift",
+        "n_lines",
+        "posting_lag_days",
+        "dropped as constant",
+        "entries, lines and mean lines per entry",
+    ]
+    for phrase in needed:
+        assert phrase.lower() in flat, f"the registration does not say {phrase!r}"
+
+
 # --- JET-05 and JET-11 read a line: the same line gives the same flag in a longer entry ------
 
 

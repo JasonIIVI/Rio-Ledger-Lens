@@ -1640,3 +1640,14 @@ References inside the moved bullets to "this file", the module table or a rule n
   their label, caveat and four seeds) and two differential tests show JET-05 and JET-11 flag a
   line alike in a two-line and a longer entry; no change to `src/`. Version
   unchanged (1.3.0).
+- **The registration of the realistic measurement (week 7, PR C, `week7/realistic-registration`,
+  after v1.3.0)** — `docs/realistic.md` gains a Registration section written before anything is
+  measured: the seed (`REALISTIC_SEED`, 20261202, never generated with), the two ledgers
+  (the realistic and the ordinary of the same seed), the `generate`, `test` and `score`
+  commands, every figure to be reported and how it is read (flags on the realistic activity as
+  false positives of two kinds, from multi-line handling and from ordinary keying patterns),
+  the environment (a worktree of `realistic-freeze`, both Pythons, byte-identical outputs,
+  sha256 recorded), and the caveat that travels with each figure. CLAUDE.md has rule 11, the
+  parallel of rule 10; the README's limitation points at the registration. One test,
+  `test_the_registration_is_complete`, fails on the page without the section and passes with it;
+  no change to `src/`. Version unchanged (1.3.0).

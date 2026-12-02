@@ -73,6 +73,12 @@ there.
   recorded QuickBooks quarter JET-08 flags 75 entries where it flagged 79. `docs/realistic.md`
   reviews every test and feature against the stopping rule on the development seeds: none
   other misreads a multi-line entry.
+- The registration of the realistic measurement (week 7, PR C, `week7/realistic-registration`):
+  `docs/realistic.md` says, before anything is measured, which two ledgers are measured on
+  `REALISTIC_SEED` (the realistic ledger and the ordinary one of the same seed), the commands,
+  every figure reported and how each is read (false positives of two kinds on the realistic
+  activity), the environment and the caveat; rule 11 below protects it. Nothing has been
+  generated with the seed.
 
 **Decided by the maintainer, still in force:**
 
@@ -105,14 +111,16 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   (`generate --realistic`, from its own streams as the held-out ledger is, so the default
   ledger, the eval cases and the held-out measurement do not move); and publishing last,
   under another distribution name (on PyPI, `ledgerlens` has been another project's package
-  since 2026-11-10). Open beyond that, unchanged:
+  since 2026-11-10). Week 7's registration is done (`docs/realistic.md`); the freeze (the tag
+  `realistic-freeze`, on the maintainer's word) and the measurement are next. Open beyond that,
+  unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
   the workpaper and the MCP entry rows (the explain tool returns both); the prompt a note
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1565 tests on 3.9 (1 skipped) / 1585 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1566 tests on 3.9 (1 skipped) / 1586 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
@@ -223,6 +231,13 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
     is merged;
     a defect found then is disclosed in `docs/limitations.md`, not fixed. A later change that
     moves the held-out figures labels the new ones "re-measured, no longer held out".
+11. **The realistic figures are the ones measured at the freeze.** The realistic ledger is
+    generated once, from the commit tagged `realistic-freeze`, with `REALISTIC_SEED`, and
+    nothing is tuned on it. Before the measurement no test generates with that seed (a conftest
+    guard, removed with it). After the tag no commit touches `src/` or `app.py` until the
+    measurement is merged; a defect found then is disclosed in `docs/realistic.md`, not fixed.
+    What is reported is registered there first. A later change that moves the realistic figures
+    labels the new ones "re-measured".
 
 ## The honest framing of the results
 
