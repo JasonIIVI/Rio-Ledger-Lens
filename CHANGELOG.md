@@ -35,9 +35,9 @@ them together with the caveat they need.
   it, longer entries included, and an entry with one account on each side (a two-line entry,
   say) is counted by it too: by its string it was rare while longer entries held its pair. The
   model tier reads accounts the same way and sizes an entry of more than two lines by its
-  largest line. An entry with lines on one side only, or with several accounts on a side,
-  still has its pair counted by its whole set of accounts, as are a side of several accounts
-  and a side with no lines; a side of one account is counted by every entry holding that
+  largest line. An entry that is not read by pairs (two lines or fewer, lines on one side only,
+  or a line carrying both a debit and a credit) keeps its whole-set reading where a side holds
+  several accounts or none; a side of one account is counted by every entry holding that
   account there. An entry's description, user and times come from its lowest-numbered line.
   On a ledger of two-line entries listed in line order, as the generator writes them without
   `--realistic`, nothing changes but the place of an entry with credit lines only among

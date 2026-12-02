@@ -247,6 +247,16 @@ violations, so a model forbidden from encoding those rules has little left to fi
 that is the explicit goal of the next milestone - injecting archetypes no rule describes, and
 re-measuring both tiers against them.
 
+The re-ranking above was measured on two-line ledgers. On
+[the realistic ledger](#the-realistic-ledger) the model's top 25, 50, 100 and 200 hold 0, 1, 5
+and 11 anomalies, against 18, 23, 27 and 36 on the ordinary ledger of the same seed, read as
+counts at every cut, as registered. Those figures come with their own caveat:
+
+> The realistic activity is multi-line business a company's books hold (payroll, allocations,
+> invoices, bills, payments, accruals, corrections, suspense and intercompany amounts), drawn by
+> one generator. These figures are one seed of patterns written for this project: not real
+> books, and no evidence about any company's.
+
 What the model *can* perceive is visible per archetype:
 
 | Archetype | Mean model score | vs normal baseline |
@@ -898,14 +908,23 @@ the held-out measurement was registered before it was made, and what was seen be
 - Synthetic data cannot capture adaptive behaviour: real fraud adjusts to the controls
   looking for it.
 - The default and held-out ledgers are two-line journal entries only, which also keeps two
-  model features (`n_lines`, `posting_lag_days`) constant on them. The realistic ledger adds
+  model features (`n_lines`, `posting_lag_days`) constant on them. For longer entries, JET-08
+  and the model's three pair features read an entry of more than two lines by its account
+  pairs, `amount_z_in_account` sizes it by its largest line, and an entry's description,
+  source, user, dates and times are its lowest-numbered line's. The realistic ledger adds
   multi-line activity, and its one measurement ([The realistic ledger](#the-realistic-ledger))
   says what that activity does to the rule tier's false positives and to how the two tiers
-  agree, on one seed of patterns written for this project, not real books. It adds no anomaly,
-  so nothing here measures detection on multi-line books; its own simplifications (invoices
-  and bills left open, a payroll account never funded) are listed in
-  [docs/realistic.md](docs/realistic.md). A QuickBooks pull does have multi-line entries, but
-  far too few entries for the model tier to mean anything.
+  agree: there the model's top 25, 50, 100 and 200 hold 0, 1, 5 and 11 anomalies, against 18,
+  23, 27 and 36 on the ordinary ledger of the same seed. Its caveat: "The realistic activity is
+  multi-line business a company's books hold (payroll, allocations, invoices, bills, payments,
+  accruals, corrections, suspense and intercompany amounts), drawn by one generator. These
+  figures are one seed of patterns written for this project: not real books, and no evidence
+  about any company's." It adds no anomaly, so nothing here measures detection on multi-line
+  books. The realistic ledger's own simplifications are listed in
+  [docs/realistic.md](docs/realistic.md): invoices and bills not paid in pieces stay open, the
+  payroll cash account is never funded, and a late-keyed entry can be keyed after `--end`. A
+  QuickBooks pull does have multi-line entries, but far too few entries for the model tier to
+  mean anything.
 - A company's controls are one approver list and one approval limit for every entry: no
   approval tiers by amount or account, no limit per user, and no effective dates (a list that
   changed during the year is applied to the whole year). With no controls file beside a

@@ -27,10 +27,17 @@ DOC = (ROOT / "docs" / "realistic.md").read_text(encoding="utf-8")
 REALISTIC_LEDGER_SHA256 = "f44c414d728a1188dc10ee266e1e9a63ea1418aae29d1b164493c242c7b09da4"
 #: The ordinary ledger of the same seed, measured beside it.
 ORDINARY_LEDGER_SHA256 = "9bc643434bdae97e5d8ea2b078fa98e342f38a08ef6301a3e6921b79666cf1a8"
-#: The activity file as `generate --realistic` wrote it at the measurement: two text columns, so
-#: its bytes do not depend on how a pandas version writes a number (a ledger's do, hence its
-#: ledger_digest).
-REALISTIC_ACTIVITY_SHA256 = "1f6f008b243f29a5484ea31c34df2ff4f9459e9165cd0fb369d0eb8a40a77cdd"
+#: The files of text and booleans `generate` wrote at the measurement, by their sha256 as
+#: recorded then: their bytes do not depend on how a pandas version writes a number (a ledger's
+#: do, hence its ledger_digest).
+WRITTEN_SHA256 = {
+    "out/realistic-measurement/M/realistic-activity.csv":
+        "1f6f008b243f29a5484ea31c34df2ff4f9459e9165cd0fb369d0eb8a40a77cdd",
+    "out/realistic-measurement/M/realistic-labels.csv":
+        "0cdf1fa81e29c578509758f3094947bb7f30d330a7628e61e3b34dc1cafefb88",
+    "out/realistic-measurement/O/labels.csv":
+        "a79dee098396a4eb1c3a7c866429a5a752e290e880b8f10d3f564f8288fd558d",
+}
 
 M_DIR, O_DIR = "out/realistic-measurement/M", "out/realistic-measurement/O"
 #: The registered commands, as they were typed at the root of the tag's worktree.
@@ -55,12 +62,20 @@ def _printed(command):
 
 
 def _run(command):
-    """What ``ledgerlens command`` prints, run in process from the current folder."""
-    buffer = io.StringIO()
-    with contextlib.redirect_stdout(buffer):
+    """What ``ledgerlens command`` prints, run in process from the current folder: the measurement
+    printed nothing on stderr and exited 0 each time, so the rerun must too."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = main(command.split())
     assert code == 0, command
-    return buffer.getvalue().rstrip("\n")
+    assert err.getvalue() == "", (command, err.getvalue())
+    return out.getvalue().rstrip("\n")
+
+
+def _check_written(root):
+    """The written files of text and booleans are, byte for byte, the ones recorded."""
+    for path, digest in WRITTEN_SHA256.items():
+        assert hashlib.sha256((root / path).read_bytes()).hexdigest() == digest, path
 
 
 def _write(realistic_raw, realistic_ordinary_raw, root):
@@ -92,8 +107,7 @@ def test_the_fixtures_are_the_measured_ledgers(realistic_raw, realistic_ordinary
     assert ledger_digest(prepare(lines.copy())) == REALISTIC_LEDGER_SHA256
     assert ledger_digest(prepare(ordinary_lines.copy())) == ORDINARY_LEDGER_SHA256
     _write(realistic_raw, realistic_ordinary_raw, tmp_path)
-    written = (tmp_path / M_DIR / "realistic-activity.csv").read_bytes()
-    assert hashlib.sha256(written).hexdigest() == REALISTIC_ACTIVITY_SHA256
+    _check_written(tmp_path)
     # the strip-and-compare the measurement made on the two files: the realistic ledger without
     # its added entries is the ordinary one, line for line and label for label
     keep = activity.loc[activity["activity"] == RealisticActivity.ORDINARY, "entry_id"]
@@ -124,8 +138,7 @@ def test_generate_prints_again_what_it_printed(tmp_path):
             assert _run(command) == _printed(command), command
     assert ledger_digest(load_csv(tmp_path / M_DIR / "realistic-ledger.csv")) == REALISTIC_LEDGER_SHA256
     assert ledger_digest(load_csv(tmp_path / O_DIR / "ledger.csv")) == ORDINARY_LEDGER_SHA256
-    written = (tmp_path / M_DIR / "realistic-activity.csv").read_bytes()
-    assert hashlib.sha256(written).hexdigest() == REALISTIC_ACTIVITY_SHA256
+    _check_written(tmp_path)
 
 
 # --- the README's section on the realistic ledger, and the document's reading -----------------
@@ -355,3 +368,32 @@ def test_the_model_tier_figures_are_the_measured_ones(measured):
             f"{', '.join(map(str, counts['O'][:3]))} and {counts['O'][3]}") in MEASURED
     for text in (SECTION, MEASURED):
         assert "no new anomaly type" in text
+
+
+#: The parts of the README outside the section that quote the realistic model figures.
+SECOND_TIER = _part(README_TEXT, "\n## The second tier, and what it is actually worth\n",
+                    "\n### The held-out ledger\n")
+LIMITATIONS = _part(README_TEXT, "\n## Limitations\n", "\n## ")
+
+
+def test_the_model_headline_and_the_limitation_point_at_the_realistic_counts(measured):
+    """The re-ranker headline and the multi-line limitation each give the realistic ledger's
+    anomalies at all four printed cuts beside the ordinary ledger's, as counts (no lift ratio,
+    no cut alone), with the realistic caveat in its one wording."""
+    cuts = (25, 50, 100, 200)
+    counts = {side: [int(measured[side]["lift"].loc[n, "true_anomalies"]) for n in cuts]
+              for side in ("M", "O")}
+    pointer = (f"top 25, 50, 100 and 200 hold {', '.join(map(str, counts['M'][:3]))} and "
+               f"{counts['M'][3]} anomalies, against {', '.join(map(str, counts['O'][:3]))} and "
+               f"{counts['O'][3]} on the ordinary ledger of the same seed")
+    for name, text in (("the second tier", SECOND_TIER), ("the limitations", LIMITATIONS)):
+        assert pointer in text, name
+        assert REALISTIC_CAVEAT in text, name
+        assert "lift" not in text[text.index(pointer):text.index(pointer) + len(pointer) + 80], name
+    assert SECOND_TIER.index("The model is a strong re-ranker") < SECOND_TIER.index(pointer)
+    # the limitation says what was fixed for longer entries, and names every simplification
+    for needed in ("JET-08 and the model's three pair features read an entry of more than two "
+                   "lines by its account pairs", "`amount_z_in_account` sizes it by its largest line",
+                   "are its lowest-numbered line's", "stay open", "never funded",
+                   "keyed after `--end`"):
+        assert needed in LIMITATIONS, needed

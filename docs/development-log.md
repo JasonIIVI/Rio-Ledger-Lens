@@ -1768,17 +1768,32 @@ References inside the moved bullets to "this file", the module table or a rule n
   the two-line limitation are rewritten, and the first screen is unchanged. Tests: the conftest
   guard and `test_the_measurement_seed_is_guarded` are removed, as registered, and the
   measured ledgers are the session fixtures `realistic_raw` and `realistic_ordinary_raw`.
-  `tests/test_realistic_measurement.py` (nine tests) pins both `ledger_digest`s and the
-  activity file's sha256, repeats the strip-and-compare, runs the two `generate` commands and the
-  four `test` and `score` commands again in process from a folder laid out as the worktree was,
-  compares what they print with the paste whole, and pins every figure the README quotes and
-  the document's reading of them. Run before the paste, the two tests that compare with it failed
+  `tests/test_realistic_measurement.py` (ten tests) pins both `ledger_digest`s and the sha256 of
+  the activity file and the two labels files, repeats the strip-and-compare, runs the two
+  `generate` commands and the four `test` and `score` commands again in process from a folder
+  laid out as the worktree was, checks that they print nothing on stderr, compares what they
+  print with the paste whole, and pins every figure the README quotes and the document's
+  reading of them. Run before the paste, the two tests that compare with it failed
   for want of it and the pin test passed; the six README tests failed before the section was
-  written. Two slips the last review found are corrected: the changelog's sentence on entries
-  with lines on one side or several accounts on a side (their pair is counted by its whole
-  string, but a side of one account by every entry holding it there, as `docs/methodology.md`
-  says), and this log's stopping-rule bullet (24 entries typed as sales invoices on seed 202, one
-  of them a real invoice, and #51, not that PR, typed the remittances). The release: version
+  written. Two slips the last review found are corrected: the changelog's sentence on the
+  entries that keep the whole-set reading, which now says, as `docs/methodology.md` does, that
+  an entry not read by pairs (two lines or fewer, lines on one side only, or a line carrying
+  both a debit and a credit) keeps it where a side holds several accounts or none, and that a
+  side of one account is counted by every entry holding that account there (this PR's first
+  wording said it of any entry with several accounts on a side, which is not so of an entry of
+  more than two lines with an account on each side: that one is read by pairs; corrected in
+  its review), and this log's stopping-rule bullet (24 entries typed as sales invoices on seed 202, one
+  of them a real invoice, and #51, not that PR, typed the remittances). A review of the
+  measurement's commit found the measurement intact and the paste byte for byte the records,
+  and two important and four minor text fixes, all made before the push: the changelog
+  sentence above; the README's re-ranker headline and its multi-line limitation, which now give
+  the realistic ledger's anomalies at all four cuts beside the ordinary ledger's, as counts,
+  with the realistic caveat; the limitation saying what was fixed for longer entries and naming
+  all three simplifications; a test comment that said only the fixtures build the measured
+  ledgers (the reproduction test's run of `generate` does too); the environment blocks, which
+  had dropped the script's `(end of status)` marker, rendered again from the shells' logs with
+  only the paths and the tab changed; and the reproduction test, which now checks stderr and the
+  labels files' sha256. The release: version
   1.4.0 in `pyproject.toml` and `ledgerlens/__init__.py` (`git diff realistic-freeze -- src
   app.py` shows that line and nothing else), the changelog's `Unreleased` renamed `[1.4.0] -
   2026-12-02` with each line's PR number and a new empty `Unreleased` above it, and CLAUDE.md's

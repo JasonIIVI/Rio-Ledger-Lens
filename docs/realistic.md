@@ -402,16 +402,21 @@ That is one ledger, one seed, and activity of patterns written for this project,
 Any later change that moves these figures labels the new ones "re-measured" (CLAUDE.md, rule
 11).
 
-**As printed.** The environments, as each shell printed them. `<tag worktree>` stands for the
-worktree of the tag (a folder in a scratch directory) and `~` for the home directory, so that no
-machine's paths are quoted; `git check-ignore` separates the pattern from the path with a tab,
-shown here as spaces. In the Python 3.12 shell, before anything was written:
+**As printed.** The start of each shell's log, as it printed it, with three changes only:
+`<tag worktree>` stands for the worktree of the tag (a folder in a scratch directory) and `~` for
+the home directory, so that no machine's paths are quoted, and `git check-ignore`'s tab, between
+the pattern and the path, is shown as spaces. The lines that begin `==` or `$` are the session
+script's own labels (it printed `<that worktree>` in them itself), and `(end of status)` is the
+script's marker after `status --porcelain`, which printed nothing. The Python 3.12 shell, up to
+the first generation:
 
 ```text
+== session 3.12, 2026-12-02 16:55:48 UTC, cwd <tag worktree>, PYTHONPATH <tag worktree>/src
 $ which ledgerlens
 ~/.venvs/ledgerlens312/bin/ledgerlens
-$ git -C <tag worktree> status --porcelain
-$ git -C <tag worktree> rev-parse HEAD
+$ git -C <that worktree> status --porcelain
+(end of status)
+$ git -C <that worktree> rev-parse HEAD
 23429c380e7e10cebfd4fc70a67d7363eea1071c
 $ python -c ...
 ledgerlens 1.3.0 <tag worktree>/src/ledgerlens/__init__.py
@@ -422,15 +427,26 @@ $ git check-ignore -v out/realistic-measurement/O
 .gitignore:27:out/    out/realistic-measurement/O
 ```
 
-In the Python 3.9 shell, after the files were written (the status and the commit were the same
-there):
+The Python 3.9 shell, which generated nothing, up to its first command:
 
 ```text
+== session 3.9, 2026-12-02 16:56:02 UTC, cwd <tag worktree>, PYTHONPATH <tag worktree>/src
 $ which ledgerlens
 ~/.venvs/ledgerlens/bin/ledgerlens
+$ git -C <that worktree> status --porcelain
+(end of status)
+$ git -C <that worktree> rev-parse HEAD
+23429c380e7e10cebfd4fc70a67d7363eea1071c
 $ python -c ...
 ledgerlens 1.3.0 <tag worktree>/src/ledgerlens/__init__.py
 python 3.9.6 numpy 2.0.2 pandas 2.3.3 scikit-learn 1.6.1 pyarrow 21.0.0
+== the files the 3.12 session wrote, unchanged (no generation here)
+f94dfdb3f53c1ba3b8d4cce52a6fd9e1beb3fe4f13b9f0b210b99e59e00f5dda  out/realistic-measurement/M/realistic-ledger.csv
+0cdf1fa81e29c578509758f3094947bb7f30d330a7628e61e3b34dc1cafefb88  out/realistic-measurement/M/realistic-labels.csv
+1f6f008b243f29a5484ea31c34df2ff4f9459e9165cd0fb369d0eb8a40a77cdd  out/realistic-measurement/M/realistic-activity.csv
+5c24a331ce873199fefe999fdcc48189d7593e2990a615b11ac18ade082d9ee0  out/realistic-measurement/O/ledger.csv
+a79dee098396a4eb1c3a7c866429a5a752e290e880b8f10d3f564f8288fd558d  out/realistic-measurement/O/labels.csv
+same sha256 as at generation
 ```
 
 `ledgerlens generate --realistic --out-dir out/realistic-measurement/M`
@@ -882,6 +898,7 @@ period_end_manual_revenue  8            8                0    0.16        0.0000
   above. The 3.9 shell generated nothing: it checked the five files' sha256 against the ones
   recorded at generation and read them. Since the measurement's commit,
   `tests/test_realistic_measurement.py` regenerates both ledgers in every test run, which is
-  what the pins are for: it checks both `ledger_digest`s and the activity file's sha256, runs
-  the two `generate` commands and the four `test` and `score` commands again, and compares what
-  they print with the text above, whole.
+  what the pins are for: it checks both `ledger_digest`s and the sha256 of the activity file and
+  the two labels files, runs the two `generate` commands and the four `test` and `score` commands
+  again, checks that they print nothing on stderr, and compares what they print with the text
+  above, whole.
