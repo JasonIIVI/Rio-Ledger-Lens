@@ -41,7 +41,7 @@ from .connectors.tokens import (
 from .controls import DEFAULT_CONTROLS, Controls, ControlsError, controls_path, load_controls
 from .env import load_dotenv
 from .generate import DEFAULT_SEED, HELD_OUT_SEED, ArchetypeSkipped, generate_ledger
-from .ingest import IdentityError, ledger_identity, load_csv, load_labels, quote
+from .ingest import IdentityError, ledger_identity, load_activity, load_csv, load_labels, quote
 from .ledger_context import LedgerContext
 from .materiality import BAND_NOTE, FISCAL_YEAR_NOTE, bands, count_by_band, fiscal_year_for
 from .model import combine, score_ledger
@@ -53,6 +53,8 @@ from .narrate import (
     Narrator,
     NoteNotKept,
 )
+from .realistic import REALISTIC_SEED, RealisticActivity, generate_realistic_ledger
+from .realistic import ActivitySkipped as RealisticSkipped
 from .report import build_workpaper
 from .review import CALLER_FAULTS, LEGACY_LEDGER_ID, ReviewStore
 from .sampling import (
@@ -87,29 +89,53 @@ def _parse_date(text: str) -> date:
 
 
 def cmd_generate(args: argparse.Namespace) -> int:
-    # --held-out with no --seed is the held-out ledger itself, generated once, after the freeze.
-    seed = args.seed if args.seed is not None else (HELD_OUT_SEED if args.held_out else DEFAULT_SEED)
+    if args.realistic and args.held_out:  # two different ledgers: one file set cannot be both
+        print("error: --realistic and --held-out build different ledgers; choose one")
+        return 2
+    # --held-out with no --seed is the held-out ledger itself, generated once, after the freeze;
+    # --realistic with none is the realistic ledger's own, the same way.
+    if args.seed is not None:
+        seed = args.seed
+    elif args.held_out:
+        seed = HELD_OUT_SEED
+    elif args.realistic:
+        seed = REALISTIC_SEED
+    else:
+        seed = DEFAULT_SEED
+    activity = None
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", ArchetypeSkipped)
+        warnings.simplefilter("always", RealisticSkipped)
         try:
-            lines, labels = generate_ledger(
-                start=args.start,
-                end=args.end,
-                entries_per_day=args.entries_per_day,
-                anomaly_rate=args.anomaly_rate,
-                seed=seed,
-                held_out=args.held_out,
-            )
+            if args.realistic:
+                lines, labels, activity = generate_realistic_ledger(
+                    start=args.start,
+                    end=args.end,
+                    entries_per_day=args.entries_per_day,
+                    anomaly_rate=args.anomaly_rate,
+                    seed=seed,
+                )
+            else:
+                lines, labels = generate_ledger(
+                    start=args.start,
+                    end=args.end,
+                    entries_per_day=args.entries_per_day,
+                    anomaly_rate=args.anomaly_rate,
+                    seed=seed,
+                    held_out=args.held_out,
+                )
         except ValueError as exc:  # a range with no business day, or impossible parameters
             print(f"error: {exc}")
             return 2
-    skipped = [str(w.message) for w in caught if issubclass(w.category, ArchetypeSkipped)]
+    ours = (ArchetypeSkipped, RealisticSkipped)
+    skipped = [str(w.message) for w in caught if issubclass(w.category, ours)]
     for w in caught:
-        if not issubclass(w.category, ArchetypeSkipped):  # not this command's to word
+        if not issubclass(w.category, ours):  # not this command's to word
             warnings.showwarning(w.message, w.category, w.filename, w.lineno)
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    prefix = "heldout-" if args.held_out else ""  # never over the default ledger
+    # never over the default ledger
+    prefix = "heldout-" if args.held_out else "realistic-" if args.realistic else ""
     ledger_path = out / f"{prefix}ledger.csv"
     labels_path = out / f"{prefix}labels.csv"
     lines.to_csv(ledger_path, index=False)
@@ -122,6 +148,15 @@ def cmd_generate(args: argparse.Namespace) -> int:
     print("Wrote {:,} labels ({} anomalies, {:.2%}{}) to {}".format(
         len(labels), int(labels["is_anomaly"].sum()),
         labels["is_anomaly"].mean(), held, labels_path))
+    if activity is not None:
+        activity_path = out / "realistic-activity.csv"
+        activity.to_csv(activity_path, index=False)
+        added_ids = set(activity.loc[activity["activity"] != RealisticActivity.ORDINARY,
+                                     "entry_id"])
+        per_entry = lines.groupby("entry_id").size()
+        added_lines = per_entry[per_entry.index.isin(added_ids)]
+        print(f"Wrote {len(activity):,} activity rows to {activity_path}: {len(added_ids):,} realistic entries added, {float(added_lines.mean()) if len(added_lines) else 0.0:.2f} lines per "
+              f"added entry (the whole ledger: {float(per_entry.mean()):.2f})")
     for note in skipped:
         print(f"Warning: {note}")
     beside = controls_path(ledger_path)
@@ -130,6 +165,35 @@ def cmd_generate(args: argparse.Namespace) -> int:
               "those controls rather than the synthetic company's; remove it to test against "
               "the synthetic company's")
     return 0
+
+
+def _load_activity(path: str, df: pd.DataFrame) -> tuple[pd.DataFrame | None, str | None]:
+    """``(activity, None)``, or ``(None, the line to print)``: the labels' loader, for the kinds.
+
+    Evaluation only, like the labels (rule 2): the file is read here and joined to the flags
+    in ``evaluate``, and no detection code sees it.
+    """
+    try:
+        activity = load_activity(path)
+        evaluate.check_activity(activity, df["entry_id"].unique())
+    except evaluate.LabelsMismatchError as exc:
+        return None, f"refused: {path}: {exc}"
+    except KeyError as exc:
+        return None, f"error: cannot read activity from {path}: missing column {exc}"
+    except (OSError, ValueError) as exc:
+        return None, f"error: cannot read activity from {path}: {exc}"
+    return activity, None
+
+
+def _print_activity(flags: pd.DataFrame, activity: pd.DataFrame) -> None:
+    table = evaluate.flags_by_activity(flags, activity)
+    table["activity"] = [one_line(a) for a in table["activity"]]
+    table["tests"] = [one_line(t) for t in table["tests"]]
+    table["flag_rate"] = [f"{rate:.1%}" for rate in table["flag_rate"]]
+    print("\nFlags by activity type:")
+    print(table.to_string(index=False))
+    print("Every kind but ordinary is legitimate business, labelled normal: a flag there is a "
+          "question the rules ask of normal books, not a finding.")
 
 
 def _load_labels(path: str, df: pd.DataFrame) -> tuple[pd.DataFrame | None, str | None]:
@@ -289,6 +353,12 @@ def cmd_test(args: argparse.Namespace) -> int:
         if problem:
             print(problem)
             return 2
+    activity = None
+    if args.activity:
+        activity, problem = _load_activity(args.activity, df)
+        if problem:
+            print(problem)
+            return 2
     _say_controls(controls)
     year = None
     if materiality is not None:
@@ -341,6 +411,8 @@ def cmd_test(args: argparse.Namespace) -> int:
         print(_inert(shares, "anomaly_type").to_string(index=False))
         print("\nPrecision by test:")
         print(evaluate.precision_by_test(flags, labels).to_string(index=False))
+    if activity is not None:
+        _print_activity(flags, activity)
     return 0
 
 
@@ -399,6 +471,12 @@ def cmd_score(args: argparse.Namespace) -> int:
         if problem:
             print(problem)
             return 2
+    activity = None
+    if args.activity:
+        activity, problem = _load_activity(args.activity, df)
+        if problem:
+            print(problem)
+            return 2
     _say_controls(controls)
     flags = jets.run_all(df, controls=controls)
     scored = jets.score_entries(df, flags)
@@ -446,6 +524,8 @@ def cmd_score(args: argparse.Namespace) -> int:
             print("Held-out archetypes, which no test describes: {in_budget} of {n} in the "
                   "budget ({budget:,} of {population:,} entries), against {chance:.2f} by "
                   "chance ({lift:.1f}x).".format(**held))
+    if activity is not None:
+        _print_activity(flags, activity)
     return 0
 
 
@@ -1232,12 +1312,18 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--held-out", action="store_true",
                    help="also inject the archetypes no test describes, into heldout-ledger.csv "
                         "and heldout-labels.csv (ledger.csv is left alone)")
+    g.add_argument("--realistic", action="store_true",
+                   help="add the multi-line activity real books hold (payroll, allocations, ...), "
+                        "all of it labelled normal, into realistic-ledger.csv, "
+                        "realistic-labels.csv and realistic-activity.csv; "
+                        f"default seed {REALISTIC_SEED}")
     g.add_argument("--out-dir", default="data")
     g.set_defaults(func=cmd_generate)
 
     t = sub.add_parser("test", help="run journal-entry tests")
     t.add_argument("ledger", help="path to a GL csv")
     t.add_argument("--labels", help="ground-truth csv, enables precision/recall output")
+    t.add_argument("--activity", help="realistic-activity.csv, adds the flags by activity type")
     t.add_argument("--only", help="comma-separated test ids, e.g. JET-01,JET-05")
     t.add_argument("--out", help="write scored entries to this csv")
     t.add_argument("--top", type=int, default=10)
@@ -1253,6 +1339,7 @@ def build_parser() -> argparse.ArgumentParser:
     sc = sub.add_parser("score", help="run both tiers and compare them")
     sc.add_argument("ledger", help="path to a GL csv")
     sc.add_argument("--labels", help="ground-truth csv, enables tier comparison")
+    sc.add_argument("--activity", help="realistic-activity.csv, adds the flags by activity type")
     sc.add_argument("--contamination", type=float, default=0.02,
                     help="sklearn's expected outlier share; recorded, but the 0-1 score does "
                          "not depend on it (the share flagged is --model-top-pct)")

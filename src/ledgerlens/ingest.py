@@ -556,6 +556,18 @@ def load_labels(path: str | Path) -> pd.DataFrame:
     return df
 
 
+def load_activity(path: str | Path) -> pd.DataFrame:
+    """Read the activity file ``generate --realistic`` writes: ``entry_id`` and ``activity``.
+
+    Read as the labels are, as text with only an empty field missing. Evaluation only: no
+    detection code reads it.
+    """
+    df = pd.read_csv(path, dtype={"entry_id": "string", "activity": "string"},
+                     keep_default_na=False, na_values=[""])
+    df["activity"] = df["activity"].fillna("")
+    return df
+
+
 def entry_level(df: pd.DataFrame) -> pd.DataFrame:
     """Collapse GL lines to one row per journal entry.
 

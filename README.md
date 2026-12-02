@@ -96,6 +96,16 @@ pip install -e ".[llm]" && ledgerlens narrate data/ledger.csv # Claude-written r
 ledgerlens eval-narratives data/ledger.csv                    # grade them (docs/narrative-eval.md)
 ```
 
+`ledgerlens generate --realistic` writes a third kind of ledger, `realistic-ledger.csv`, with
+`realistic-labels.csv` and `realistic-activity.csv`. It is the ordinary ledger for the seed plus
+the multi-line activity real books hold (payroll runs, month-end allocations, invoices and
+their partial payments, accruals and their reversals, corrections, suspense and intercompany
+entries), from its own random streams. All of that activity is legitimate and labelled normal;
+the activity file names the kind of every entry, and `test` and `score` take it with
+`--activity` to print how often each kind is flagged. Its measurement is still to come: it
+will be registered first and made once, and no figure from a realistic ledger is quoted here
+until then.
+
 ## The tests
 
 | ID | Test | Severity | What it asks |
@@ -756,9 +766,10 @@ flowchart LR
 - [x] **Week 8, hardening** — a changelog and issue templates, the MCP server's tests and a
       coverage floor in CI, a type check with mypy, faster `score` and `test` with outputs
       unchanged, and the whole suite in CI with every extra installed (v1.3.0)
-- [ ] **Next** — week 7's separate realistic ledger (entries of many lines, reversals,
-      suspense activity) from its own random streams, so every figure above stays as
-      measured; then packaging under a new distribution name
+- [ ] **Next** — week 7's separate realistic ledger: the generator and the activity report
+      are in (`generate --realistic`), every figure above stays as measured, and the
+      measurement itself (registered first, made once) is still to come; then packaging under
+      a new distribution name
 
 What each release changed, the fixes of v1.2.1 and v1.2.2 included, is summarised in
 [CHANGELOG.md](CHANGELOG.md), which links to every release's full notes.

@@ -45,7 +45,7 @@ there.
 
 | Version | Pull requests | Tag on | Published (UTC) |
 |---|---|---|---|
-| v1.3.0 | #39, #41 to #48, and the version bump | to be recorded | 2026-12-01 |
+| v1.3.0 | #39, #41 to #48, and the version bump | `6f2c561` | 2026-12-01 |
 | v1.2.2 | #32 to #37, bump #38 | `a1bde96` | 2026-11-24 |
 | v1.2.1 | #21 to #30, bump #31 | `589c06a` | 2026-11-11 |
 | v1.2.0 | #18 to #20 | `1f11203` | 2026-10-24 |
@@ -55,7 +55,13 @@ there.
 | v0.3.1 | #3 to #5 | `23b1e83` | 2026-09-25 |
 | v0.3.0 | #2 | `7973953` | 2026-09-23 |
 
-**On `main` since v1.3.0:** Nothing yet.
+**On `main` since v1.3.0:**
+
+- The realistic generator and its activity report (week 7, PR A): `generate --realistic`
+  writes `realistic-ledger.csv`, `realistic-labels.csv` and `realistic-activity.csv`, and
+  `test` and `score` take `--activity` to print the flags by activity type. The default and
+  held-out ledgers and every output without `--activity` are unchanged; the measurement is
+  still to come.
 
 **Decided by the maintainer, still in force:**
 
@@ -121,6 +127,7 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 | `schema.py` | column contract, 11 anomaly archetypes, the 5 held-out ones (`HeldOutType`), US holiday calculator |
 | `coa.py` | chart of accounts for the fictional test company |
 | `generate.py` | labelled synthetic GL generator; `held_out=True` adds the held-out archetypes from their own streams (`HELD_OUT_SEED` used once, after the freeze) |
+| `realistic.py` | `generate_realistic_ledger`: the ordinary ledger for a seed plus multi-line activity (`RealisticActivity`, `REALISTIC_MIX`) from its own streams, all of it labelled normal, and a per-entry activity frame; `REALISTIC_SEED` is generated with once, after a freeze; skipped kinds warn (`ActivitySkipped`) |
 | `ingest.py` | validation + derived columns; `entry_level()` collapses lines to entries; `ledger_digest()` / `ledger_identity()`, the review-store key (`csv:<sha256>`, or `qbo:<realm>` from a `.identity.json` sidecar) |
 | `controls.py` | a company's approver list (JET-12) and approval limit (JET-06) from `<stem>.controls.json` beside the ledger; `DEFAULT_CONTROLS` (the synthetic company's) when there is none; a file that cannot be used is refused, never replaced |
 | `jets.py` | 12 deterministic tests + severity-weighted risk score; JET-06 and JET-12 read a `Controls` |
@@ -129,7 +136,7 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 | `benford.py` | first-digit test, MAD (Nigrini bands) + chi-square; no band under 300 amounts (`SMALL_SAMPLE_NOTE`) |
 | `features.py` | 16 engineered per-entry features for the model tier |
 | `model.py` | Isolation Forest, rank-based flagging, tier comparison |
-| `evaluate.py` | precision/recall, by archetype, by test, tier comparison, model lift; `attribution` (which test caught each archetype), `budget_recall_by_archetype` / `held_out_budget` (the model's budget against chance), `sweep`; `check_labels` (labels must cover exactly the ledger's entries) and the two caveat constants |
+| `evaluate.py` | precision/recall, by archetype, by test, tier comparison, model lift; `attribution` (which test caught each archetype), `budget_recall_by_archetype` / `held_out_budget` (the model's budget against chance), `sweep`; `check_labels` (labels must cover exactly the ledger's entries), `check_activity` and `flags_by_activity` (the realistic activity file, read like the labels, for evaluation only) and the two caveat constants |
 | `report.py` | 5-tab Excel workpaper; all the text it writes but its own fixed headings goes through `_CellText` (what a cell cannot hold shown as its code point, a text longer than a cell holds cut with its length, both counted on the Summary sheet) |
 | `review.py` | append-only SQLite store keyed by ledger (`ledger_id`; schema version 4 via `PRAGMA user_version`, numbered migrations from frozen DDL): decisions and versioned narratives, enforced by triggers; `read_only()` opener; `ledgers()` / `adopt_legacy()`; `CALLER_FAULTS`, the driver's errors that are a caller's fault rather than a refused write |
 | `narrate.py` | Claude narratives: structured-output JSON contract (checked again by `validate`: a field that is not text, or text the store cannot encode, refused; an evidence item's lines joined into one), cacheable system prompt, usage accounting, the model each response names (`response_model`), each note of a batch handed to the caller's `keep` as it comes back (`NoteNotKept` stops the batch) |
