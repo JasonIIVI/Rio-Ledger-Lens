@@ -56,7 +56,9 @@ class RealisticActivity:
 
     ``ORDINARY`` is every entry of the ordinary ledger, its anomalies included; the rest is the
     activity this module adds, all of it legitimate and labelled normal. The kind is written
-    beside the labels, for evaluation only: detection code never reads it.
+    beside the labels, for evaluation only: detection code never reads it. ``REMITTANCE`` is a
+    month's payroll withholdings and taxes, or its sales tax, paid the next month: not a payroll
+    run or an invoice, though it pays what they left owed.
     """
 
     ORDINARY = "ordinary"
@@ -64,6 +66,7 @@ class RealisticActivity:
     ALLOCATION = "allocation"
     SALES_INVOICE = "sales_invoice"
     VENDOR_BILL = "vendor_bill"
+    REMITTANCE = "remittance"
     PARTIAL_PAYMENT = "partial_payment"
     ACCRUAL = "accrual"
     ACCRUAL_REVERSAL = "accrual_reversal"
@@ -77,6 +80,9 @@ class RealisticActivity:
         ALLOCATION,
         SALES_INVOICE,
         VENDOR_BILL,
+        # after the documents that raise what it pays (payroll's withholdings and taxes, the
+        # invoices' sales tax), and before the partial payments, which settle invoices
+        REMITTANCE,
         PARTIAL_PAYMENT,
         ACCRUAL,
         ACCRUAL_REVERSAL,
@@ -88,19 +94,22 @@ class RealisticActivity:
 
 _A = RealisticActivity
 
-#: How many of each kind the default two-year range gets, in the order they are added: entries,
-#: or groups for the four kinds built from several (an invoice's two or three payments; an entry
-#: posted, reversed and posted again; an amount parked and cleared; a charge between the company
-#: and its affiliate and its settlement). Payroll (two runs a month, and each month's
-#: withholdings and payroll taxes remitted the next), allocations and accruals follow the
-#: calendar, so another range gets as many as its months hold; so do the 23 monthly sales tax
-#: remittances among the sales invoices and the 48 insurance and software bills among the vendor
-#: bills. The rest is spread over the business days (`_SPREAD`).
+#: How many of each kind the default two-year range gets, in ``RealisticActivity.ALL``'s order:
+#: entries, or groups for the four kinds built from several (an invoice's two or three payments;
+#: an entry posted, reversed and posted again; an amount parked and cleared; a charge between
+#: the company and its affiliate and its settlement). Payroll (two runs a month), allocations and
+#: accruals follow the calendar, so another range gets as many as its months hold; so do the 48
+#: insurance and software bills among the vendor bills, and the remittances: each month's
+#: payroll withholdings and taxes and each month's sales tax, paid the next month (23 of each),
+#: added by the payroll and the sales invoices' recipes after the runs and invoices they pay
+#: (`_RECIPES` holds the order the kinds are added in). The rest is spread over the business
+#: days (`_SPREAD`).
 REALISTIC_MIX: dict[str, int] = {
-    _A.PAYROLL: 71,
+    _A.PAYROLL: 48,
     _A.ALLOCATION: 72,
-    _A.SALES_INVOICE: 923,
+    _A.SALES_INVOICE: 900,
     _A.VENDOR_BILL: 648,
+    _A.REMITTANCE: 46,
     _A.PARTIAL_PAYMENT: 100,
     _A.ACCRUAL: 23,
     _A.ACCRUAL_REVERSAL: 23,
@@ -126,8 +135,8 @@ _DEFAULT_BUSINESS_DAYS = len(_business_days(date(2024, 1, 1), date(2025, 12, 31)
 
 #: The source each kind is posted from, the one the ordinary ledger gives the same business:
 #: invoices through AR, bills through AP, payroll through Payroll, a customer's payment through
-#: Bank, and what is keyed by hand as Manual. A remittance is posted from the source of the
-#: activity whose liability it pays.
+#: Bank, and what is keyed by hand as Manual. A remittance has none of its own: it is posted
+#: from the source of the kind whose liability it pays (`_post`'s ``pays``).
 _SOURCES: dict[str, str] = {
     _A.PAYROLL: "Payroll",
     _A.ALLOCATION: "Manual",
@@ -255,14 +264,15 @@ def _keyed_at(s: _RealisticStreams, day: date) -> datetime:
 
 
 def _post(added: _Entries, s: _RealisticStreams, day: date, lines: list[_Line], kind: str,
-          not_before: datetime | None = None) -> datetime:
+          not_before: datetime | None = None, pays: str | None = None) -> datetime:
     """Add an entry as the ordinary ledger keys one, and return when it was keyed.
 
-    Its source is its kind's; a manual entry is keyed by an approver almost always, any other
-    by any user. An entry that answers an earlier one (a reversal, a payment, a clearing) is
-    keyed no earlier than that one was: when it would be, it is keyed with it.
+    Its source is its kind's, or for a remittance that of ``pays``, the kind whose liability it
+    pays; a manual entry is keyed by an approver almost always, any other by any user. An entry
+    that answers an earlier one (a reversal, a payment, a clearing) is keyed no earlier than
+    that one was: when it would be, it is keyed with it.
     """
-    source = _SOURCES[kind]
+    source = _SOURCES[kind if pays is None else pays]
     entered_at = _keyed_at(s, day)
     if not_before is not None and entered_at < not_before:
         entered_at = not_before
@@ -445,7 +455,7 @@ def _add_payroll(added: _Entries, s: _RealisticStreams, r: _Range) -> None:
         label = f"Payroll remittance {first:%Y-%m}"
         lines = [(acct, cents, 0, f"{label} - {what}") for (acct, what), cents in amounts.items()]
         lines.append(("1000", 0, _debits(lines), f"{label} - paid from the operating account"))
-        _post(added, s, day, lines, _A.PAYROLL)
+        _post(added, s, day, lines, _A.REMITTANCE, pays=_A.PAYROLL)
 
 
 # --- allocations ----------------------------------------------------------------
@@ -535,7 +545,8 @@ def _add_sales_invoices(added: _Entries, s: _RealisticStreams, r: _Range) -> Non
         day = _on_or_before(_next_month(first).replace(day=20))
         if day <= r.end:
             label = f"Sales tax remittance {first:%Y-%m}"
-            _post(added, s, day, [("2300", tax, 0, label), ("1000", 0, tax, label)], _A.SALES_INVOICE)
+            _post(added, s, day, [("2300", tax, 0, label), ("1000", 0, tax, label)], _A.REMITTANCE,
+                  pays=_A.SALES_INVOICE)
 
 
 # --- vendor bills -----------------------------------------------------------------
@@ -791,6 +802,8 @@ def _add_intercompany(added: _Entries, s: _RealisticStreams, r: _Range) -> None:
 
 # --- public API -------------------------------------------------------------------
 
+#: Each kind's recipe, in the order they are added: that order is the draws' order, so it is the
+#: ledger. The remittances have none of their own: payroll's and the sales invoices' add them.
 _RECIPES: dict[str, Callable[[_Entries, _RealisticStreams, _Range], None]] = {
     _A.PAYROLL: _add_payroll,
     _A.ALLOCATION: _add_allocations,
@@ -845,13 +858,16 @@ def generate_realistic_ledger(
     each kind is added follows the calendar or the range's business days (``REALISTIC_MIX``),
     not ``entries_per_day``. A range with no room for a kind leaves it out, with an
     :class:`ActivitySkipped` warning naming it, and the other kinds keep their counts; what
-    ``generate_ledger`` refuses (a range with no business day) is refused here too.
+    ``generate_ledger`` refuses (a range with no business day) is refused here too. A month's
+    remittance falls due in the next month, so a range that ends before then leaves that
+    liability owed, with no remittance for it and no warning: nothing that fits the range is
+    left out.
     """
     lines, labels = generate_ledger(start, end, entries_per_day, anomaly_rate, seed)
     streams = _RealisticStreams(seed)
     r = _Range(start, end)
     added = _Entries(len(labels))
-    for kind in REALISTIC_MIX:
+    for kind in _RECIPES:
         if kind in _NEEDS:
             fits, lacking = _NEEDS[kind]
             if not fits(added, r):

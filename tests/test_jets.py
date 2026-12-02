@@ -450,6 +450,63 @@ def test_one_rare_pair_flags_its_entry_and_is_named():
         "in the population. Understand the business purpose."]
 
 
+def _invoices_and_a_sale():
+    """Ten invoices of three lines (the receivable debited, revenue and sales tax credited), so
+    each holds 1200>4000 and 1200>2300, and a two-line sale of the one pair 1200>4000."""
+    invoices = [row for n in range(10)
+                for row in ((f"INV{n}", "1200", 107.0, 0.0), (f"INV{n}", "4000", 0.0, 100.0),
+                            (f"INV{n}", "2300", 0.0, 7.0))]
+    return invoices + [("SALE", "1200", 50.0, 0.0), ("SALE", "4000", 0.0, 50.0)]
+
+
+def test_an_entry_of_one_pair_is_counted_by_every_entry_holding_it(set_reading):
+    """A pair's count is the number of entries holding it, longer entries included, whatever
+    entry is judged by it: the two-line sale's one pair, 1200>4000, is held by the ten invoices
+    too, eleven entries in all, so the sale is not rare at the default, and at a setting of 11
+    its reason gives 11. Counted by its whole string, as it was before, the sale was a
+    combination seen once and flagged for it, while eleven entries hold its pair."""
+    lines = _lines(_invoices_and_a_sale())
+    assert jets.jet_rare_account_pair(lines).empty  # eleven hold 1200>4000, ten 1200>2300
+    at_11 = jets.jet_rare_account_pair(lines, max_occurrences=11).set_index("entry_id")["reason"]
+    assert list(at_11.index) == [*(f"INV{n}" for n in range(10)), "SALE"]
+    assert at_11["SALE"] == ("Debit 1200 / credit 4000 occurs only 11 time(s) in the population. "
+                             "Understand the business purpose.")
+    assert at_11["INV0"] == ("Debit 1200 / credit 2300 occurs only 10 time(s); Debit 1200 / credit "
+                             "4000 occurs only 11 time(s) in the population. Understand the "
+                             "business purpose.")
+    # at 10 only the pair the invoices alone hold is rare: the sale's is held by eleven
+    assert jets.jet_rare_account_pair(lines, max_occurrences=10)["entry_id"].tolist() == [
+        f"INV{n}" for n in range(10)]
+    # the misreading: by its whole string the sale was seen once
+    old = set_reading.rare_pairs(lines)
+    assert old["entry_id"].tolist() == ["SALE"]
+    assert old["reason"].iloc[0].startswith("Debit 1200 / credit 4000 occurs only 1 time(s)")
+
+
+def test_a_side_of_several_accounts_is_counted_by_the_entries_with_that_string(set_reading):
+    """Whole-string counting stays for an entry whose side holds several accounts. BOTH, two
+    lines, the first carrying a debit and a credit, reads "6000>1300|6000"; MULTI3, three lines,
+    debits 6000 and credits 1300 and 6000 on lines of their own, so its whole string is the same,
+    though it is read by its pairs (6000>1300 and 6000>6000). BOTH is counted by both entries, as
+    the set reading counted it, in JET-08 and in the model's pair and credit shares; counted by
+    the holders of its string it would be one."""
+    from ledgerlens.features import build_features
+
+    lines = _lines([("BOTH", "6000", 100.0, 40.0), ("BOTH", "1300", 0.0, 60.0),
+                    ("MULTI3", "6000", 100.0, 0.0), ("MULTI3", "1300", 0.0, 60.0),
+                    ("MULTI3", "6000", 0.0, 40.0)])
+    flags = jets.jet_rare_account_pair(lines).set_index("entry_id")["reason"]
+    assert flags["BOTH"] == ("Debit 6000 / credit 1300|6000 occurs only 2 time(s) in the "
+                             "population. Understand the business purpose.")
+    assert flags["BOTH"] == set_reading.rare_pairs(lines).set_index("entry_id").loc["BOTH", "reason"]
+    assert flags["MULTI3"] == ("Debit 6000 / credit 1300 occurs only 1 time(s); Debit 6000 / credit "
+                               "6000 occurs only 1 time(s) in the population. Understand the "
+                               "business purpose.")
+    X, old = build_features(lines), set_reading.pair_and_size(lines)
+    for column in ("account_pair_freq", "credit_account_freq"):  # both entries hold the string
+        assert X.loc["BOTH", column] == old.loc["BOTH", column] == 2 / 2, column
+
+
 def test_a_one_sided_entry_keeps_the_set_reading(set_reading):
     """An entry with debit lines only (or credit lines only) has no pair. It keeps the reading
     it had, its accounts on the side it has as one string and the other side missing, and
@@ -474,15 +531,19 @@ def test_a_one_sided_entry_keeps_the_set_reading(set_reading):
     assert (pairs["DEBITS"], pairs["CREDITS"]) == ("6000|6100>", ">1300")
 
 
-def test_an_entry_not_read_by_its_pairs_keeps_every_reading_it_had(set_reading):
+def test_an_entry_not_read_by_its_pairs_keeps_its_strings_and_its_size(set_reading):
     """Only an entry of more than two lines, with an account on each side and no line that
     carries both a debit and a credit, is read by its pairs. Every other entry keeps the reading
-    it had in full, whatever else the ledger holds: JET-08's flag and the four columns are the
-    set reading's, it is sized at its amount, and where an entry read by its pairs counts the
-    entries holding an account or a pair, it counts once, by its string. Here, besides two-line
-    entries: DEBITS and CREDITS (one side only, two accounts), DEBIT1 (one side, one account),
-    BOTH (two lines, the first carrying a debit and a credit) and BOTHM (four lines, likewise).
-    MULTI and MULTI2 are read by their pairs."""
+    it had, whatever else the ledger holds: one string for each side, and its size, its amount.
+    Where a side holds several accounts, or none, it is counted as it was, by the entries with
+    the same string, and such an entry's JET-08 flag and pair frequency are the set reading's.
+    Where a side holds one account, it is that account, counted by every entry holding it there,
+    and an entry with one on each side is that pair, counted by every entry holding it: longer
+    entries included, as an entry read by its pairs is counted. Here, besides two-line entries:
+    DEBITS and CREDITS (one side only, two accounts), DEBIT1 (one side, one account), BOTH (two
+    lines, the first carrying a debit and a credit, so its credit side holds two accounts) and
+    BOTHM (four lines, likewise, two accounts or more on each side). MULTI and MULTI2 are read by
+    their pairs."""
     from ledgerlens.features import build_features
 
     kept = {
@@ -508,22 +569,42 @@ def test_an_entry_not_read_by_its_pairs_keeps_every_reading_it_had(set_reading):
     before = set_reading.rare_pairs(lines).set_index("entry_id")
     not_by_pairs = sorted(set(new.index) - {"MULTI", "MULTI2"})
     assert set(kept) < set(not_by_pairs) and len(not_by_pairs) == 12
-    for entry_id in not_by_pairs:
-        for column in set_reading.columns:
-            assert new.loc[entry_id, column] == old.loc[entry_id, column], (entry_id, column)
-        assert (entry_id in flags.index) == (entry_id in before.index), entry_id
-        if entry_id in flags.index:
-            assert flags.loc[entry_id].to_dict() == before.loc[entry_id].to_dict(), entry_id
+    for entry_id in not_by_pairs:  # every one sized at its amount, as it was
+        assert new.loc[entry_id, "amount_z_in_account"] == old.loc[entry_id, "amount_z_in_account"], entry_id
+    # a string of several accounts, or a side missing: counted as it was, flag, words and share
+    for entry_id in kept:
+        assert new.loc[entry_id, "account_pair_freq"] == old.loc[entry_id, "account_pair_freq"], entry_id
+        assert flags.loc[entry_id].to_dict() == before.loc[entry_id].to_dict(), entry_id
+    for entry_id, side in [("DEBITS", "debit"), ("DEBITS", "credit"), ("DEBIT1", "credit"),
+                           ("CREDITS", "debit"), ("CREDITS", "credit"), ("BOTH", "credit"),
+                           ("BOTHM", "debit"), ("BOTHM", "credit")]:
+        column = f"{side}_account_freq"
+        assert new.loc[entry_id, column] == old.loc[entry_id, column], (entry_id, column)
+    n = len(new)
+    # one pair: the three 6200>1300 entries are counted with MULTI2, which holds their pair too,
+    # four entries, so they are not rare at 3; by their whole strings they were three, and
+    # flagged. Likewise S0 to S3's 6000>1300 is held by MULTI as well: five.
+    assert not flags.index.str.startswith("C-6200").any()
+    assert before.loc["C-6200-1300-0", "reason"].startswith("Debit 6200 / credit 1300 occurs only 3 time(s)")
+    at_4 = jets.jet_rare_account_pair(lines, max_occurrences=4).set_index("entry_id")
+    assert at_4.loc["C-6200-1300-0", "reason"].startswith("Debit 6200 / credit 1300 occurs only 4 time(s)")
+    assert (new.loc["C-6200-1300-0", "account_pair_freq"], old.loc["C-6200-1300-0", "account_pair_freq"]) == (4 / n, 3 / n)
+    assert (new.loc["S0", "account_pair_freq"], old.loc["S0", "account_pair_freq"]) == (5 / n, 4 / n)
+    # one account on a side: 6200 is debited by the three, MULTI2 and DEBIT1 (one side only,
+    # one account there); 6000 by S0 to S3, MULTI and BOTH (whose debit side is 6000 alone); and
+    # 1300 credited by S0 to S3, the three, MULTI and MULTI2
+    for entry_id, column, count in [("C-6200-1300-0", "debit_account_freq", 5),
+                                    ("DEBIT1", "debit_account_freq", 5),
+                                    ("S0", "debit_account_freq", 6), ("BOTH", "debit_account_freq", 6),
+                                    ("S0", "credit_account_freq", 9),
+                                    ("C-6200-1300-0", "credit_account_freq", 9)]:
+        assert (new.loc[entry_id, column], old.loc[entry_id, column]) == (count / n, (count - 1) / n), (
+            entry_id, column)
     assert {"DEBITS", "BOTH", "BOTHM"} <= set(flags.index)  # each flagged, in the words it had
-    # the three common 6200 entries are counted as they were, by the entries whose whole sets
-    # are theirs, so they are rare at 3; MULTI2 holds their pair too, among others, and is not
-    # counted with them
-    assert flags.loc["C-6200-1300-0", "reason"].startswith("Debit 6200 / credit 1300 occurs only 3 time(s)")
     assert new.loc["DEBITS", "amount_z_in_account"] != 0.0  # sized at 150, its two lines, not at 100
     # BOTH at 100, its amount, which is the median of 6000's lines; at its largest line, 60, it
     # would sit below it
     assert new.loc["BOTH", "amount_z_in_account"] == 0.0
-    n = len(new)
     # MULTI takes its rarest debit account, 6100, which it alone holds: DEBITS and BOTHM count
     # once each, by their strings ("6000|6100" and "6100|6300"). The set reading counted DEBITS
     # with MULTI, both debiting exactly 6000 and 6100.

@@ -9,6 +9,9 @@ their descriptions say, as a reviewer reading the ledger would match them.
 """
 
 import calendar
+import contextlib
+import hashlib
+import io
 import re
 import warnings
 from datetime import date, timedelta
@@ -43,6 +46,10 @@ SOURCES = {
     A.PARTIAL_PAYMENT: "Bank", A.ACCRUAL: "Manual", A.ACCRUAL_REVERSAL: "Manual",
     A.CORRECTION: "Manual", A.SUSPENSE: "Manual", A.INTERCOMPANY: "Manual",
 }
+
+#: How each remittance's description begins, and the kind whose liability it pays: it is posted
+#: from that kind's source.
+REMITTANCES = {"Payroll remittance ": A.PAYROLL, "Sales tax remittance ": A.SALES_INVOICE}
 
 #: For the kinds REALISTIC_MIX counts in groups, what in an entry's description names its group.
 GROUP = {
@@ -118,10 +125,15 @@ def _month(d):
 
 
 def _runs(lines, activity):
-    """Payroll's runs, without the monthly remittances that are typed payroll with them."""
-    payroll = _of_kind(lines, activity, PAYROLL)
-    remittances = payroll.loc[payroll["description"].str.startswith("Payroll remittance "), "entry_id"]
-    return payroll[~payroll["entry_id"].isin(remittances)]
+    """Payroll's runs: every payroll entry (the monthly remittances are a kind of their own)."""
+    return _of_kind(lines, activity, PAYROLL)
+
+
+def _remittances(lines, activity, begins):
+    """The remittance entries whose description begins ``begins``."""
+    rows = _of_kind(lines, activity, A.REMITTANCE)
+    ids = rows.loc[(rows["line_no"] == 1) & rows["description"].str.startswith(begins), "entry_id"]
+    return rows[rows["entry_id"].isin(ids)]
 
 
 def test_the_measurement_seed_is_none_of_the_others():
@@ -130,13 +142,32 @@ def test_the_measurement_seed_is_none_of_the_others():
 
 def test_the_activity_types_and_the_mix():
     assert RealisticActivity.ALL == (
-        "ordinary", "payroll", "allocation", "sales_invoice", "vendor_bill", "partial_payment",
-        "accrual", "accrual_reversal", "correction", "suspense", "intercompany")
+        "ordinary", "payroll", "allocation", "sales_invoice", "vendor_bill", "remittance",
+        "partial_payment", "accrual", "accrual_reversal", "correction", "suspense", "intercompany")
     assert list(REALISTIC_MIX) == list(RealisticActivity.ALL[1:])  # every realistic kind, in order
     assert REALISTIC_MIX == {
-        "payroll": 71, "allocation": 72, "sales_invoice": 923, "vendor_bill": 648,
-        "partial_payment": 100, "accrual": 23, "accrual_reversal": 23, "correction": 20,
-        "suspense": 48, "intercompany": 48}
+        "payroll": 48, "allocation": 72, "sales_invoice": 900, "vendor_bill": 648,
+        "remittance": 46, "partial_payment": 100, "accrual": 23, "accrual_reversal": 23,
+        "correction": 20, "suspense": 48, "intercompany": 48}
+
+
+def test_remittances_are_their_own_kind(realistic_by_seed):
+    """A month's payroll withholdings and taxes, and its sales tax, are paid the next month: a
+    remittance, typed as one, not as the payroll run or the invoice whose liability it pays. Every
+    payroll entry is a run and every sales invoice an invoice; on the default range 23 of each
+    remittance (every month's but the last)."""
+    for seed, (lines, _, activity) in realistic_by_seed.items():
+        first = _entries(lines)
+        kind = activity.set_index("entry_id")["activity"]
+        said = first.loc[kind.index[kind == A.REMITTANCE], "description"]
+        begins = said.str.extract(r"^(Payroll remittance |Sales tax remittance )")[0]
+        assert begins.notna().all(), seed
+        assert begins.value_counts().to_dict() == {"Payroll remittance ": 23, "Sales tax remittance ": 23}
+        assert first.loc[kind.index[kind == PAYROLL], "description"].str.startswith("Payroll ").all()
+        assert not first.loc[kind.index[kind == PAYROLL], "description"].str.startswith(
+            "Payroll remittance ").any(), seed
+        assert first.loc[kind.index[kind == A.SALES_INVOICE], "description"].str.startswith(
+            "Invoice ").all(), seed
 
 
 def test_every_realistic_type_appears_on_the_default_range(realistic_by_seed):
@@ -272,8 +303,7 @@ def test_payroll_withholdings_and_taxes_are_remitted_the_next_month(realistic_by
         owed = (runs[runs["account_code"].isin(["2200", "2210", "2220"])]
                 .assign(month=lambda f: f["posting_date"].map(_month))
                 .groupby(["month", "account_code"])["credit"].sum())
-        payroll = _of_kind(lines, activity, PAYROLL)
-        remitted = payroll[~payroll["entry_id"].isin(runs["entry_id"])]
+        remitted = _remittances(lines, activity, "Payroll remittance ")
         months = []
         for _, entry in remitted.groupby("entry_id"):
             entry = entry.sort_values("line_no")
@@ -293,9 +323,8 @@ def test_payroll_withholdings_and_taxes_are_remitted_the_next_month(realistic_by
 def test_sales_invoices_carry_their_tax_and_it_is_remitted_monthly(realistic_by_seed):
     for seed, (lines, _, activity) in realistic_by_seed.items():
         rows = _of_kind(lines, activity, A.SALES_INVOICE)
-        remittance = rows["description"].str.startswith("Sales tax remittance ")
         tax_by_month, numbers = {}, []
-        for _, invoice in rows[~remittance].groupby("entry_id"):
+        for _, invoice in rows.groupby("entry_id"):
             invoice = invoice.sort_values("line_no")
             assert 3 <= len(invoice) <= 6, seed
             codes = list(invoice["account_code"])
@@ -309,7 +338,7 @@ def test_sales_invoices_carry_their_tax_and_it_is_remitted_monthly(realistic_by_
             tax_by_month[month] = tax_by_month.get(month, 0) + tax
         assert numbers and len(set(numbers)) == len(numbers), seed  # each invoice its own number
         months = []
-        for _, entry in rows[remittance].groupby("entry_id"):
+        for _, entry in _remittances(lines, activity, "Sales tax remittance ").groupby("entry_id"):
             entry = entry.sort_values("line_no")
             month = re.fullmatch(r"Sales tax remittance (\d{4}-\d{2})", entry["description"].iloc[0]).group(1)
             months.append(month)
@@ -475,7 +504,10 @@ def test_realistic_entries_are_keyed_as_the_ordinary_ledger_keys(realistic_by_se
         assert (per_entry.nunique() == 1).all().all(), seed  # one date, time, source, keyer an entry
         entries = _entries(rows)
         kind = activity.set_index("entry_id")["activity"].reindex(entries.index)
-        assert (entries["source"] == kind.map(SOURCES)).all(), seed  # one source for each kind
+        # one source for each kind; a remittance's is the source of the kind whose liability it pays
+        pays = entries["description"].str.extract(r"^(Payroll remittance |Sales tax remittance )")[0]
+        expected = kind.where(kind != A.REMITTANCE, pays.map(REMITTANCES)).map(SOURCES)
+        assert expected.notna().all() and (entries["source"] == expected).all(), seed
         assert entries["created_by"].isin(USERS).all()
         # manual entries come from an approver almost always, as the ordinary ones do
         manual = entries[entries["source"] == "Manual"]
@@ -531,7 +563,9 @@ def test_a_range_with_no_room_for_an_activity_leaves_it_out_and_says_so(end, lac
     for kind in lacking:
         (note,) = [n for n in notes if f"no {kind} entry" in n]
         assert note.startswith(f"{start}..{end} has ") and "\n" not in note
-    assert set(activity["activity"]) == set(RealisticActivity.ALL) - lacking  # the rest all there
+    # the rest all there, but a remittance, which falls due the next month: a range that ends
+    # first leaves the liability owed, and that is no kind left out, so nothing warns of it
+    assert set(activity["activity"]) == set(RealisticActivity.ALL) - lacking - {A.REMITTANCE}
     assert set(activity["entry_id"]) == set(lines["entry_id"])
     assert lines["posting_date"].between(pd.Timestamp(start), pd.Timestamp(end)).all()
 
@@ -544,9 +578,10 @@ def test_a_range_of_one_business_day_keeps_what_fits_in_it():
     skipped = {re.search(r"no (\w+) entry", str(w.message)).group(1)
                for w in caught if issubclass(w.category, ActivitySkipped)}
     # what needs a second day, a payday, a close or an earlier invoice is left out; the invoices
-    # and bills of the day stay
+    # and bills of the day stay, and the day's sales tax is owed past the range's end
     assert set(activity["activity"]) == {ORDINARY, A.SALES_INVOICE, A.VENDOR_BILL}
-    assert skipped == set(RealisticActivity.ALL) - {ORDINARY, A.SALES_INVOICE, A.VENDOR_BILL}
+    assert skipped == set(RealisticActivity.ALL) - {ORDINARY, A.SALES_INVOICE, A.VENDOR_BILL,
+                                                     A.REMITTANCE}
 
 
 def test_a_short_range_leaves_out_what_does_not_fit_with_a_warning():
@@ -562,7 +597,8 @@ def test_a_short_range_leaves_out_what_does_not_fit_with_a_warning():
     said = [str(w.message) for w in caught if issubclass(w.category, ActivitySkipped)]
     skipped = sorted(re.search(r", so no (\w+) entry was added$", note).group(1) for note in said)
     assert skipped == sorted([PAYROLL, ALLOCATION, A.ACCRUAL, A.ACCRUAL_REVERSAL])  # each once
-    assert set(activity["activity"]) == set(RealisticActivity.ALL) - set(skipped)
+    # and no remittance, the month's sales tax being owed past the range's end
+    assert set(activity["activity"]) == set(RealisticActivity.ALL) - set(skipped) - {A.REMITTANCE}
     assert len(lines) and set(activity["entry_id"]) == set(lines["entry_id"])
     assert set(labels["entry_id"]) == set(lines["entry_id"])
 
@@ -629,9 +665,111 @@ def test_realistic_doc_development_figures_carry_their_label_and_caveat():
 
 def test_realistic_doc_names_the_known_simplifications():
     text = _doc_text()
-    for phrase in ("stay open", "never funded", "keyed after `--end`", "typed as a sales invoice",
+    for phrase in ("stay open", "never funded", "keyed after `--end`",
                    "No test or feature reads an account balance"):
         assert phrase in text
+    # the remittances are a kind of their own now, so no longer a simplification
+    assert "typed as a sales invoice" not in text
+
+
+def test_the_registration_is_complete():
+    """The measurement is registered before it is made: the section names the seed, both ledgers,
+    the four commands line for line, every figure to be reported and how it is read, the
+    environment and the caveat, so what is reported cannot be shaped after the fact."""
+    text = _doc_text()
+    assert "\n## Registration" in text, "docs/realistic.md has no Registration section"
+    section = text.split("\n## Registration", 1)[1].split("\n## ", 1)[0]
+    lines = [line.strip() for line in section.splitlines()]
+    flat = " ".join(" ".join(line.lstrip("> ") for line in lines).split()).lower()
+    seed = str(realistic.REALISTIC_SEED)
+    m, o = "out/realistic-measurement/M", "out/realistic-measurement/O"
+    # Each command is a line of its own in a code block, as it will be typed.
+    commands = [
+        f"ledgerlens test {m}/realistic-ledger.csv --labels {m}/realistic-labels.csv"
+        f" --activity {m}/realistic-activity.csv",
+        f"ledgerlens score {m}/realistic-ledger.csv --labels {m}/realistic-labels.csv"
+        f" --activity {m}/realistic-activity.csv",
+        f"ledgerlens test {o}/ledger.csv --labels {o}/labels.csv",
+        f"ledgerlens score {o}/ledger.csv --labels {o}/labels.csv",
+    ]
+    for command in commands:
+        assert command in lines, f"the registration has no line {command!r}"
+    for generate in (f"ledgerlens generate --realistic --out-dir {m}",
+                     f"ledgerlens generate --seed {seed} --out-dir {o}"):
+        assert generate in " ".join(section.split()), f"no generate line {generate!r}"
+    for version in ("Python 3.9", "Python 3.12"):
+        assert version in section, f"the environment does not name {version}"
+    # The two kinds of false positive are each their own bullet, with their own tests.
+    kinds = {
+        "multi-line handling": ("JET-08", "JET-11"),
+        "ordinary keying patterns": ("JET-07", "JET-12", "JET-02", "JET-03", "JET-04"),
+    }
+    for kind, ids in kinds.items():
+        bullets = [line for line in lines if line.startswith("- false positives from")
+                   and f"**{kind}" in line]
+        assert len(bullets) == 1, f"no bullet for the false positives from {kind}"
+        start = lines.index(bullets[0])
+        block = " ".join(lines[start:start + 3])
+        block = block.split("- false positives from", 2)
+        block = "- false positives from" + (block[1] if len(block) > 1 else "")
+        for test_id in ids:
+            assert test_id in block, f"the {kind} bullet does not name {test_id}"
+    assert "JET-07, JET-12 and the time-of-keying tests" in " ".join(section.split())
+    # The groups are the tests in them, not a cause: a cause needs the stopping rule's evidence,
+    # and what the development seeds showed of JET-11 is an observation, not the reading.
+    needed_for_the_groups = [
+        "the groups name which tests raised a flag, not why it was raised",
+        "a group's name is no claim about the cause of a flag in it",
+        "a cause is claimed only with the stopping rule's evidence",
+        "never from a count or from the group a test sits in",
+        "placed in neither group",
+        "is a development observation, not how the measured flags are read",
+    ]
+    for phrase in needed_for_the_groups:
+        assert phrase.lower() in flat, f"the registration does not say {phrase!r}"
+    assert "would fire in a two-line entry" not in flat  # a cause the groups do not claim
+    needed = [
+        seed,
+        "nothing has been generated with it",
+        "byte-identical",
+        "sha256",
+        "ledger_digest",
+        "realistic-freeze",
+        "PYTHONPATH",
+        "git check-ignore",
+        "which ledgerlens",
+        "status --porcelain",
+        "pyarrow",
+        "one seed of patterns written for this project: not real books",
+        "re-measured",
+        "nothing is regenerated",
+        "rule flags only",
+        "the same line or entry, in two-line form, answered differently",
+        "true_anomalies",
+        "no single cut is headlined",
+        "(25, 50, 100 and 200)",
+        "m's `ordinary` row of the activity table (entries flagged, per test) against o's"
+        " flagged-entries count and o's `precision by test` entries column",
+        "that ledger's `model only` plus `both` entries from its own tier comparison",
+        "with no further arithmetic",
+        "git -C <that worktree> rev-parse head",
+        "in each of the two environments, `which ledgerlens`",
+        "with no third generation",
+        "that is reported as found and nothing is regenerated",
+        "jet-07, jet-08, jet-09, jet-11",
+        "precision by test",
+        "the whole ledger",
+        "are compared with o's file, line for line and label for label",
+        "precision",
+        "recall by archetype",
+        "tier comparison",
+        "lift",
+        "n_lines",
+        "posting_lag_days",
+        "false positives",
+    ]
+    for phrase in needed:
+        assert phrase.lower() in flat, f"the registration does not say {phrase!r}"
 
 
 # --- JET-05 and JET-11 read a line: the same line gives the same flag in a longer entry ------
@@ -687,3 +825,47 @@ def test_jet11_flags_a_line_alike_in_a_two_line_and_a_multi_line_entry():
     revenue = flags[flags["reason"].str.contains("Account 4000")]  # the cash lines are judged too
     assert sorted(revenue["entry_id"]) == ["BIG2", "BIG4"]
     assert revenue["reason"].nunique() == 1
+
+
+# --- a dress rehearsal of the measurement, on a development seed ----------------------------
+
+#: The realistic ledger of seed 101 over the default range, as `generate --realistic --seed 101`
+#: writes it, and the text `test` and `score` print for it with its labels and activity file:
+#: the measurement's commands, run on a development seed. Pinned on a Mac, in the 3.9 and the
+#: 3.12 environments (pandas 2.3.3 and 3.0.6), which printed the same bytes. The held-out
+#: measurement's first Linux run printed tied rows in another order after its freeze; CI's Linux
+#: jobs run this on every push, so a platform that orders a tie or reads a value differently
+#: fails here before the realistic freeze. The figures behind these hashes are a development
+#: seed's, not the measurement, and are quoted nowhere.
+REHEARSAL = {
+    "ledger_digest": "0628431125370c9e7029d7f654a0f8e0d013dbb07a710d1f4143967c0146d2c8",
+    "activity_sha256": "0f029791f6eea4c138bac63852914fed4803710587f99c56710d762870342598",
+    "test": "8adfa915b2762e8768bc6c1d209fcac86552df956d2209b4e1284918d50dbf52",
+    "score": "3eef2b2cc5fefb81fe8e3e4716eb86c9334fa59eba0e96be21b9af32685667e4",
+}
+
+
+def test_a_rehearsal_of_the_measurement_prints_what_it_printed_on_a_mac(tmp_path):
+    """The registered commands, in process as tests/test_limitations.py runs the held-out
+    measurement's, on a development seed's realistic ledger: generated by the CLI, its digest
+    and its activity file's sha256, then the exact text `test` and `score` print with
+    ``--labels`` and ``--activity``. On a mismatch the text is shown, to be read against a Mac's."""
+    from ledgerlens.cli import main
+
+    seed = 101
+    assert seed in DEV_SEEDS and seed != realistic.REALISTIC_SEED
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert main(["generate", "--realistic", "--seed", str(seed), "--out-dir", str(tmp_path)]) == 0
+    ledger, labels, activity = (str(tmp_path / f"realistic-{name}.csv")
+                                for name in ("ledger", "labels", "activity"))
+    assert ingest.ledger_digest(ingest.load_csv(ledger)) == REHEARSAL["ledger_digest"]
+    with open(activity, "rb") as written:
+        assert hashlib.sha256(written.read()).hexdigest() == REHEARSAL["activity_sha256"]
+    for command in ("test", "score"):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            assert main([command, ledger, "--labels", labels, "--activity", activity]) == 0, command
+        printed = buffer.getvalue()
+        assert "\nFlags by activity type:\n" in printed, command  # the table is in what is pinned
+        assert hashlib.sha256(printed.encode("utf-8")).hexdigest() == REHEARSAL[command], (
+            f"`{command}` printed, on this platform:\n{printed}")

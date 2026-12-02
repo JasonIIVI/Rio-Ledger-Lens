@@ -102,9 +102,9 @@ the multi-line activity real books hold (payroll runs, month-end allocations, in
 their partial payments, accruals and their reversals, corrections, suspense and intercompany
 entries), from its own random streams. All of that activity is legitimate and labelled normal;
 the activity file names the kind of every entry, and `test` and `score` take it with
-`--activity` to print how often each kind is flagged. Its measurement is still to come: it
-will be registered first and made once, and no figure from a realistic ledger is quoted here
-until then.
+`--activity` to print how often each kind is flagged. Its measurement is registered in
+[docs/realistic.md](docs/realistic.md#registration) and still to come: it will be made once,
+and no figure from a realistic ledger is quoted here until then.
 
 ## The tests
 
@@ -475,7 +475,7 @@ July–September 2026). Its README says what the recording settled about Intuit'
 about the company: the thresholds were set for the synthetic generator, the approver list and
 approval limit are the synthetic company's until a controls file states the company's own, and
 there is no ground truth, so there is no precision or recall for a pull at all (`summary` says
-so in place of the numbers). In the recorded quarter 77 of the 116 entries are flagged, 75 of them
+so in place of the numbers). In the recorded quarter 75 of the 116 entries are flagged, 73 of them
 by JET-08: "rare" means an account pairing seen three times or fewer, and in a population this
 small most pairings are. All three journal entries fire JET-12, because with no controls file
 beside the pull its approver list is the synthetic company's two users rather than the
@@ -487,7 +487,8 @@ its 2% budget of 116, not a detection. Unlike the generator's ledger, a pull has
 more than two lines (25 of the 116). JET-08 reads such an entry by its pairs, each account it
 debits against each account it credits, so an invoice whose pairs are common is not rare because
 its whole set of accounts occurs once; the model tier reads its accounts the same way and sizes
-it by its largest line. An entry of two lines is read as it always was.
+it by its largest line. A pair is counted by every entry holding it, a two-line invoice's pair
+by the longer invoices that hold it too.
 
 ## Set a company's controls
 
@@ -787,6 +788,8 @@ the held-out measurement was registered before it was made, and what was seen be
 - The generator writes two-line journal entries only, which also keeps two model features
   (`n_lines`, `posting_lag_days`) constant on synthetic data. A QuickBooks pull does have
   multi-line entries, but far too few entries for the model tier to mean anything.
+  `generate --realistic` adds multi-line activity; what will be measured on it, and how, is
+  registered before the measurement in [docs/realistic.md](docs/realistic.md#registration).
 - A company's controls are one approver list and one approval limit for every entry: no
   approval tiers by amount or account, no limit per user, and no effective dates (a list that
   changed during the year is applied to the whole year). With no controls file beside a

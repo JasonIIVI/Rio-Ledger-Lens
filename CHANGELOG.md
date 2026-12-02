@@ -16,22 +16,27 @@ them together with the caveat they need.
 
 ### Added
 - `generate --realistic` writes a ledger with the multi-line activity real books hold, all of
-  it labelled normal, beside an activity file naming each entry's kind; `test` and `score`
-  take `--activity` and print how often each kind is flagged.
+  it labelled normal, beside an activity file naming each entry's kind (a month's payroll
+  withholdings and taxes, and its sales tax, paid the next month are a `remittance`, not a
+  payroll run or a sales invoice); `test` and `score` take `--activity` and print how often
+  each kind is flagged.
 
 ### Changed
 - JET-08 judges an entry of more than two lines by its account pairs, each account it debits
   against each account it credits, and flags it once when any of its pairs is rare, naming
   those pairs; it judged the entry's whole set of accounts as one string, so every payroll run
-  or allocation was a combination seen once. The model tier reads such an entry's accounts the
-  same way and sizes it by its largest line. Every other entry (two lines or fewer, lines on
-  one side only, or a line with both a debit and a credit) is read as it was. An entry's
-  description, user and times come from its lowest-numbered line. On a ledger of two-line
-  entries listed in line order, as the generator writes them without `--realistic`, nothing
-  changes but the place of an entry with credit lines only among JET-08's flags, now in id
-  order like the rest; a file that lists an entry's lines out of order now takes those fields
-  from line 1. On the recorded QuickBooks quarter JET-08 flags 75 entries where it flagged 79,
-  and 77 of the 116 entries are flagged where 81 were.
+  or allocation was a combination seen once. A pair's count is the number of entries holding
+  it, longer entries included, and an entry with one account on each side (a two-line entry,
+  say) is counted by it too: by its string it was rare while longer entries held its pair. The
+  model tier reads accounts the same way and sizes an entry of more than two lines by its
+  largest line. Only an entry with lines on one side, or with several accounts on a side, is
+  still counted by its whole set of accounts. An entry's description, user and times come
+  from its lowest-numbered line. On a ledger of two-line entries listed in line order, as the
+  generator writes them without `--realistic`, nothing changes but the place of an entry with
+  credit lines only among JET-08's flags, now in id order like the rest; a file that lists an
+  entry's lines out of order now takes those fields from line 1. On the recorded QuickBooks
+  quarter JET-08 flags 73 entries where it flagged 79, and 75 of the 116 entries are flagged
+  where 81 were.
 
 ## [1.3.0] - 2026-12-01
 
