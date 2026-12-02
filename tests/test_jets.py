@@ -360,28 +360,6 @@ def test_entries_tied_on_score_and_amount_come_in_id_order(raw_ledger):
 # --- JET-08 on entries of more than two lines -----------------------------------
 
 
-def _set_reading_of_rare_pairs(df, max_occurrences=3):
-    """JET-08 as it was at 59b12e8, copied here so this file keeps proving that the pair reading
-    gives the same flags wherever every entry is two lines: an entry's whole set of debit
-    accounts against its whole set of credit accounts, as one string."""
-    debits = (df[df["debit"] > 0].groupby("entry_id")["account_code"]
-              .agg(lambda s: "|".join(sorted(set(s)))).rename("debit_accounts"))
-    credits = (df[df["credit"] > 0].groupby("entry_id")["account_code"]
-               .agg(lambda s: "|".join(sorted(set(s)))).rename("credit_accounts"))
-    pairs = pd.concat([debits, credits], axis=1).reset_index()
-    pairs["pair"] = pairs["debit_accounts"].fillna("") + ">" + pairs["credit_accounts"].fillna("")
-    counts = pairs["pair"].value_counts()
-    rare = counts[counts <= max_occurrences].index
-    hit = pairs[pairs["pair"].isin(rare)]
-    rows = [{
-        "entry_id": r.entry_id, "test_id": "JET-08", "test_name": "Rare account combination",
-        "severity": jets.MEDIUM,
-        "reason": f"Debit {r.debit_accounts} / credit {r.credit_accounts} occurs only {int(counts[r.pair])} time(s) in the population. "
-                  "Understand the business purpose.",
-    } for r in hit.itertuples()]
-    return pd.DataFrame(rows, columns=list(jets.FLAG_COLUMNS))
-
-
 def _lines(rows):
     """A tiny prepared ledger from (entry id, account, debit, credit) rows, numbered in order
     within each entry."""
@@ -406,22 +384,22 @@ def _common(debit_account, credit_account, times, start=0):
                         (f"C-{debit_account}-{credit_account}-{n}", credit_account, 0.0, 100.0))]
 
 
-def test_rare_pairs_equal_the_set_reading_on_two_line_ledgers(two_line_ledgers):
+def test_rare_pairs_equal_the_set_reading_on_two_line_ledgers(two_line_ledgers, set_reading):
     """On a two-line entry its one pair is its set of accounts, so the reading by pairs must
     flag exactly what the reading by sets did, in the same order and in the same words: on the
     default ledger, the measured held-out ledger (one of whose entries credits a negative amount,
     so has no credit account), and the development seeds' two-line ledgers."""
     for name, lines in two_line_ledgers.items():
         assert lines.groupby("entry_id").size().eq(2).all(), name
-        new, old = jets.jet_rare_account_pair(lines), _set_reading_of_rare_pairs(lines)
+        new, old = jets.jet_rare_account_pair(lines), set_reading.rare_pairs(lines)
         assert len(old), name
         pd.testing.assert_frame_equal(new, old, obj=name)
         for n in (1, 5, 10):
             pd.testing.assert_frame_equal(jets.jet_rare_account_pair(lines, max_occurrences=n),
-                                          _set_reading_of_rare_pairs(lines, max_occurrences=n), obj=name)
+                                          set_reading.rare_pairs(lines, max_occurrences=n), obj=name)
 
 
-def test_an_allocation_of_common_pairs_is_not_rare():
+def test_an_allocation_of_common_pairs_is_not_rare(set_reading):
     """Rent credited from one account and debited to four departments holds four pairs, each
     seen in four entries or more. Read as one string of accounts, the allocation was a
     combination seen once, and flagged for it; read by its pairs, nothing about it is rare."""
@@ -433,13 +411,14 @@ def test_an_allocation_of_common_pairs_is_not_rare():
     lines = _lines(rows)
     pairs = jets._entry_account_pairs(lines)
     held = pairs[pairs["entry_id"] == "ALLOC"]
-    assert list(pairs.columns) == ["entry_id", "debit_account", "credit_account", "pair"]
+    assert list(pairs.columns) == ["entry_id", "debit_account", "credit_account", "pair", "by_pairs"]
+    assert pairs["by_pairs"].tolist() == (pairs["entry_id"] == "ALLOC").tolist()  # two-line entries keep theirs
     assert held["pair"].tolist() == ["6000>1300", "6100>1300", "6200>1300", "6300>1300"]
     assert held["debit_account"].tolist() == ["6000", "6100", "6200", "6300"]
     assert set(held["credit_account"]) == {"1300"}
     assert len(pairs) == 16 + 4  # one row for each two-line entry, four for the allocation
     assert jets.jet_rare_account_pair(lines).empty
-    assert _set_reading_of_rare_pairs(lines)["entry_id"].tolist() == ["ALLOC"]  # the misreading
+    assert set_reading.rare_pairs(lines)["entry_id"].tolist() == ["ALLOC"]  # the misreading
 
 
 def test_one_rare_pair_flags_its_entry_and_is_named():
@@ -471,7 +450,7 @@ def test_one_rare_pair_flags_its_entry_and_is_named():
         "in the population. Understand the business purpose."]
 
 
-def test_a_one_sided_entry_keeps_the_set_reading():
+def test_a_one_sided_entry_keeps_the_set_reading(set_reading):
     """An entry with debit lines only (or credit lines only) has no pair. It keeps the reading
     it had, its accounts on the side it has as one string and the other side missing, and
     raises the flag it raised, in the same words, with no exception: the measured held-out
@@ -481,58 +460,72 @@ def test_a_one_sided_entry_keeps_the_set_reading():
     debits = [("DEBITS", "6000", 100.0, 0.0), ("DEBITS", "6100", 50.0, 0.0)]
     lines = _lines(common + debits)
     flags = jets.jet_rare_account_pair(lines)
-    pd.testing.assert_frame_equal(flags, _set_reading_of_rare_pairs(lines))
+    pd.testing.assert_frame_equal(flags, set_reading.rare_pairs(lines))
     assert flags["reason"].tolist() == ["Debit 6000|6100 / credit <NA> occurs only 1 time(s) in the "
                                         "population. Understand the business purpose."]
 
     lines = _lines(common + debits + [("CREDITS", "1300", 0.0, 70.0), ("CREDITS", "1300", 0.0, 30.0)])
     flags = jets.jet_rare_account_pair(lines)
     assert flags["entry_id"].tolist() == ["CREDITS", "DEBITS"]
-    old = _set_reading_of_rare_pairs(lines)
+    old = set_reading.rare_pairs(lines)
     assert old["entry_id"].tolist() == ["DEBITS", "CREDITS"]
     assert flags.sort_values("entry_id").to_dict("records") == old.sort_values("entry_id").to_dict("records")
     pairs = jets._entry_account_pairs(lines).set_index("entry_id")["pair"]
     assert (pairs["DEBITS"], pairs["CREDITS"]) == ("6000|6100>", ">1300")
 
 
-def test_a_one_sided_entry_keeps_every_reading_it_had():
-    """An entry with debit lines only or credit lines only keeps the reading it had in full:
-    JET-08's flag and the three account frequencies are what the set reading gives, whatever
-    else the ledger holds, and it is sized at its amount. A two-line entry of two debit lines is
-    a two-line entry, so nothing about it may move. Here the two-sided MULTI shares DEBITS's
-    debit accounts and CREDITS's credit accounts as sets, and MULTI2 holds DEBIT1's one debit
-    account among others: the set reading counts the first and not the second."""
-    from test_features import PAIR_AND_SIZE, _set_reading_of_pair_and_size
-
+def test_an_entry_not_read_by_its_pairs_keeps_every_reading_it_had(set_reading):
+    """Only an entry of more than two lines, with an account on each side and no line that
+    carries both a debit and a credit, is read by its pairs. Every other entry keeps the reading
+    it had in full, whatever else the ledger holds: JET-08's flag and the four columns are the
+    set reading's, it is sized at its amount, and where an entry read by its pairs counts the
+    entries holding an account or a pair, it counts once, by its string. Here, besides two-line
+    entries: DEBITS and CREDITS (one side only, two accounts), DEBIT1 (one side, one account),
+    BOTH (two lines, the first carrying a debit and a credit) and BOTHM (four lines, likewise).
+    MULTI and MULTI2 are read by their pairs."""
     from ledgerlens.features import build_features
 
-    one_sided = {
+    kept = {
         "DEBITS": [("DEBITS", "6000", 100.0, 0.0), ("DEBITS", "6100", 50.0, 0.0)],
         "DEBIT1": [("DEBIT1", "6200", 70.0, 0.0), ("DEBIT1", "6200", 30.0, 0.0)],
         "CREDITS": [("CREDITS", "1300", 0.0, 70.0), ("CREDITS", "2100", 0.0, 30.0)],
+        "BOTH": [("BOTH", "6000", 100.0, 40.0), ("BOTH", "1300", 0.0, 60.0)],
+        "BOTHM": [("BOTHM", "6100", 100.0, 40.0), ("BOTHM", "6300", 50.0, 0.0),
+                  ("BOTHM", "1300", 0.0, 60.0), ("BOTHM", "2100", 0.0, 50.0)],
     }
-    # 6000's amounts spread, so its baseline has a spread and DEBITS's size shows in its z
+    # 6000's amounts spread, so its baseline has a spread and a size shows in a z
     spread = [row for n, amount in enumerate((10.0, 100.0, 1000.0, 10000.0))
               for row in ((f"S{n}", "6000", amount, 0.0), (f"S{n}", "1300", 0.0, amount))]
-    rows = (spread + _common("6200", "1300", 4)
+    rows = (spread + _common("6200", "1300", 3)
             + [("MULTI", "6000", 60.0, 0.0), ("MULTI", "6100", 40.0, 0.0),
                ("MULTI", "1300", 0.0, 80.0), ("MULTI", "2100", 0.0, 20.0),
                ("MULTI2", "6200", 50.0, 0.0), ("MULTI2", "6300", 50.0, 0.0),
                ("MULTI2", "1300", 0.0, 100.0)]
-            + [row for lines in one_sided.values() for row in lines])
+            + [row for lines in kept.values() for row in lines])
     lines = _lines(rows)
-    new, old = build_features(lines), _set_reading_of_pair_and_size(lines)
+    new, old = build_features(lines), set_reading.pair_and_size(lines)
     flags = jets.jet_rare_account_pair(lines).set_index("entry_id")
-    before = _set_reading_of_rare_pairs(lines).set_index("entry_id")
-    for entry_id in one_sided:
-        for column in PAIR_AND_SIZE:
+    before = set_reading.rare_pairs(lines).set_index("entry_id")
+    not_by_pairs = sorted(set(new.index) - {"MULTI", "MULTI2"})
+    assert set(kept) < set(not_by_pairs) and len(not_by_pairs) == 12
+    for entry_id in not_by_pairs:
+        for column in set_reading.columns:
             assert new.loc[entry_id, column] == old.loc[entry_id, column], (entry_id, column)
-        assert flags.loc[entry_id].to_dict() == before.loc[entry_id].to_dict(), entry_id
+        assert (entry_id in flags.index) == (entry_id in before.index), entry_id
+        if entry_id in flags.index:
+            assert flags.loc[entry_id].to_dict() == before.loc[entry_id].to_dict(), entry_id
+    assert {"DEBITS", "BOTH", "BOTHM"} <= set(flags.index)  # each flagged, in the words it had
+    # the three common 6200 entries are counted as they were, by the entries whose whole sets
+    # are theirs, so they are rare at 3; MULTI2 holds their pair too, among others, and is not
+    # counted with them
+    assert flags.loc["C-6200-1300-0", "reason"].startswith("Debit 6200 / credit 1300 occurs only 3 time(s)")
     assert new.loc["DEBITS", "amount_z_in_account"] != 0.0  # sized at 150, its two lines, not at 100
+    # BOTH at 100, its amount, which is the median of 6000's lines; at its largest line, 60, it
+    # would sit below it
+    assert new.loc["BOTH", "amount_z_in_account"] == 0.0
     n = len(new)
-    assert (new.loc["DEBITS", "debit_account_freq"], new.loc["CREDITS", "credit_account_freq"]) == (2 / n, 2 / n)
-    assert new.loc["DEBIT1", "debit_account_freq"] == 5 / n  # the four common 6200 entries and itself
-    # a two-sided entry still reads by accounts: 6200 is held by the four common entries, MULTI2,
-    # and DEBIT1, whose one debit account is its whole debit side
-    assert new.loc["C-6200-1300-0", "debit_account_freq"] == 6 / n
-    assert old.loc["C-6200-1300-0", "debit_account_freq"] == 5 / n
+    # MULTI takes its rarest debit account, 6100, which it alone holds: DEBITS and BOTHM count
+    # once each, by their strings ("6000|6100" and "6100|6300"). The set reading counted DEBITS
+    # with MULTI, both debiting exactly 6000 and 6100.
+    assert new.loc["MULTI", "debit_account_freq"] == 1 / n
+    assert old.loc["MULTI", "debit_account_freq"] == 2 / n

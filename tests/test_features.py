@@ -175,61 +175,15 @@ def test_digit_entropy_asks_pandas_once_for_each_pattern_not_once_for_each_amoun
 
 # --- entries of more than two lines ------------------------------------------------
 
-PAIR_AND_SIZE = ["account_pair_freq", "debit_account_freq", "credit_account_freq", "amount_z_in_account"]
-
-
-def _set_reading_of_pair_and_size(df):
-    """The four columns as build_features computed them at 59b12e8, copied here so this file
-    keeps proving that the multi-line reading gives the same values, to the last bit, wherever
-    every entry is two lines: each side's accounts as one string, frequency-encoded, and the
-    entry's total against its largest line's account."""
-    def freq_encode(series):
-        counts = series.value_counts(normalize=True)
-        return series.map(counts).astype(float).fillna(0.0)
-
-    entries = df.groupby("entry_id", as_index=False).agg(
-        total_debit=("debit", "sum"), total_credit=("credit", "sum"))
-    entries["entry_amount"] = entries[["total_debit", "total_credit"]].max(axis=1)
-    debits = (df[df["debit"] > 0].groupby("entry_id")["account_code"]
-              .agg(lambda s: "|".join(sorted(set(s)))).rename("debit_accounts"))
-    credits = (df[df["credit"] > 0].groupby("entry_id")["account_code"]
-               .agg(lambda s: "|".join(sorted(set(s)))).rename("credit_accounts"))
-    structure = pd.concat([debits, credits], axis=1).reset_index()
-    structure["account_pair"] = (
-        structure["debit_accounts"].fillna("") + ">" + structure["credit_accounts"].fillna(""))
-    work = entries.merge(structure, on="entry_id", how="left")
-    line_amounts = df[df["abs_amount"] > 0].copy()
-    line_amounts["log_amount"] = np.log10(line_amounts["abs_amount"])
-    stats = line_amounts.groupby("account_code")["log_amount"].agg(["median", "count"])
-    mad = (line_amounts.assign(dev=(line_amounts["log_amount"]
-                                    - line_amounts["account_code"].map(stats["median"])).abs())
-           .groupby("account_code")["dev"].median())
-    per_entry_account = (df.sort_values(["abs_amount", "line_no"], ascending=[False, True])
-                         .groupby("entry_id").first())
-    entry_account = per_entry_account["account_code"]
-    entry_log_amount = np.log10(entries.set_index("entry_id")["entry_amount"].clip(lower=0.01))
-    med = entry_account.map(stats["median"])
-    dev = entry_account.map(mad).replace(0, np.nan)
-    amount_z = (0.6745 * (entry_log_amount - med) / dev).fillna(0.0)
-
-    out = pd.DataFrame(index=work["entry_id"])
-    out.index.name = "entry_id"
-    out["account_pair_freq"] = freq_encode(work["account_pair"]).values
-    out["debit_account_freq"] = freq_encode(work["debit_accounts"].fillna("")).values
-    out["credit_account_freq"] = freq_encode(work["credit_accounts"].fillna("")).values
-    out["amount_z_in_account"] = amount_z.reindex(out.index).fillna(0.0).values
-    return out[PAIR_AND_SIZE].astype(float)
-
-
-def test_pair_and_size_features_equal_todays_on_two_line_ledgers(two_line_ledgers):
+def test_pair_and_size_features_equal_todays_on_two_line_ledgers(two_line_ledgers, set_reading):
     """On a two-line entry its rarest pair is its one pair, its rarest account on each side its
     one account, and its largest line its amount, so the four columns must be what they were,
     bit for bit: the model is fitted on them, and a difference in the last place can move a
     score. The measured held-out ledger holds an entry whose credit line is negative, so that
     line's absolute amount is larger than the entry's: it is sized at the entry's amount."""
     for name, lines in two_line_ledgers.items():
-        got = build_features(lines)[PAIR_AND_SIZE]
-        pd.testing.assert_frame_equal(got, _set_reading_of_pair_and_size(lines), check_exact=True, obj=name)
+        got = build_features(lines)[set_reading.columns]
+        pd.testing.assert_frame_equal(got, set_reading.pair_and_size(lines), check_exact=True, obj=name)
 
 
 def _entry(entry_id, *lines):
@@ -237,20 +191,26 @@ def _entry(entry_id, *lines):
     return [(entry_id, n, account, debit, credit) for n, (account, debit, credit) in enumerate(lines, start=1)]
 
 
-def test_a_multi_line_entry_is_sized_by_its_largest_line():
+def test_a_multi_line_entry_is_sized_by_its_largest_line(set_reading):
     """A payroll run's total is far larger than any line of it, and its account's baseline is a
     baseline of lines: compared with it, the total made a routine run look large. The entry is
-    sized by its largest line, the line whose account it is measured in."""
-    # account 6000's log amounts are 1, 2, 3 from three two-line entries, and 2 from the run's
-    # first line (median 2, MAD 0.5); the run's eight lines are 100 each, its total 400
-    run = _entry("RUN", *[(f"60{n}0", 100.0, 0.0) for n in range(4)],
-                 *[(f"21{n}0", 0.0, 100.0) for n in range(4)])
-    tiny = _ledger(run + _two_line_entries([("G1", "6000", "1000", 10.0), ("G2", "6000", "1000", 100.0),
-                                            ("G3", "6000", "1000", 1000.0)]))
+    sized by its largest line, the line whose account it is measured in: not its first line, not
+    the mean of its lines, not its total."""
+    # the run's lines differ: its largest, 300 to 6000, is its third; its first is 50, the mean
+    # of its eight lines 100, its total 400. Account 6000's log amounts are log 30, log 300 and
+    # log 3,000 from three two-line entries and log 300 from the run (median log 300, MAD ~0.5).
+    run = _entry("RUN", ("6010", 50.0, 0.0), ("6020", 30.0, 0.0), ("6000", 300.0, 0.0),
+                 ("6030", 20.0, 0.0), ("2100", 0.0, 150.0), ("2110", 0.0, 100.0),
+                 ("2120", 0.0, 100.0), ("2130", 0.0, 50.0))
+    tiny = _ledger(run + _two_line_entries([("G1", "6000", "1000", 30.0), ("G2", "6000", "1000", 300.0),
+                                            ("G3", "6000", "1000", 3000.0)]))
     z = build_features(tiny).loc["RUN", "amount_z_in_account"]
-    assert z == 0.0  # log 2 against a median of 2
-    old = _set_reading_of_pair_and_size(tiny).loc["RUN", "amount_z_in_account"]
-    assert old == pytest.approx(0.6745 * (np.log10(400) - 2) / 0.5)  # the total, log 2.60
+    assert z == 0.0  # log 300 against a median of log 300
+    spread = min(np.log10(3000) - np.log10(300), np.log10(300) - np.log10(30)) / 2  # the MAD
+    for amount in (50.0, 100.0, 400.0):  # its first line, its mean line, its total
+        assert 0.6745 * (np.log10(amount) - np.log10(300)) / spread != pytest.approx(0.0, abs=0.1)
+    old = set_reading.pair_and_size(tiny).loc["RUN", "amount_z_in_account"]
+    assert old == pytest.approx(0.6745 * (np.log10(400) - np.log10(300)) / spread)  # the total
 
 
 def _z_of(amount, logged):
@@ -261,7 +221,7 @@ def _z_of(amount, logged):
     return 0.6745 * (np.log10(amount) - median) / ((spread[1] + spread[2]) / 2)
 
 
-def test_a_line_larger_than_its_entry_is_sized_at_the_entry():
+def test_a_line_larger_than_its_entry_is_sized_at_the_entry(set_reading):
     """A negative debit or credit can make a line's absolute amount larger than the entry it is
     in. Here TWO's 150 credit outweighs its side's total, 100, because another credit there is
     -50: a line is never sized above its entry, so TWO is sized at 100, as it was, in the
@@ -273,7 +233,7 @@ def test_a_line_larger_than_its_entry_is_sized_at_the_entry():
     rows = (_entry("TWO", ("6900", 100.0, 0.0), ("2000", 0.0, 150.0), ("2100", 0.0, -50.0))
             + _entry("NEG", ("6900", 164.46, 0.0), ("2000", 0.0, -318.14)) + baseline)
     tiny = _ledger(rows)
-    got, old = build_features(tiny), _set_reading_of_pair_and_size(tiny)
+    got, old = build_features(tiny), set_reading.pair_and_size(tiny)
     for entry_id in ("TWO", "NEG"):  # each in account 2000, its largest line's
         assert got.loc[entry_id, "amount_z_in_account"] == old.loc[entry_id, "amount_z_in_account"]
     alone = _ledger(rows[:3] + baseline)  # TWO without NEG: a baseline of four
@@ -281,37 +241,40 @@ def test_a_line_larger_than_its_entry_is_sized_at_the_entry():
         _z_of(100.0, [1.0, 2.0, 3.0, np.log10(150.0)]))
 
 
-def test_a_multi_line_entry_is_read_by_its_rarest_pair_and_accounts():
-    """Each debit account an entry touches against each credit account is a pair. The pair
-    frequency is the share of entries holding the entry's rarest pair, and each side's the share
-    of entries holding its rarest account there. An entry with one side only has no pair and
-    keeps the reading it had in full, its side as one string, which is also how it counts
-    toward another entry's rarest account; a side with no account keeps the share
-    of entries with none there; an entry of no debit and no credit holds no pair at all."""
+def test_a_multi_line_entry_is_read_by_its_rarest_pair_and_accounts(set_reading):
+    """Each debit account an entry of more than two lines touches against each credit account
+    is a pair. Its pair frequency is the share of entries holding its rarest pair, and each
+    side's the share of entries holding its rarest account there, where every other entry counts
+    once, by its string. Each share is a count divided by a number of entries, to the last bit
+    (5/12 is not 5 x 1/12 in a float). Every other entry keeps the reading it had: a two-line
+    entry, one with one side only (a side with no account: the share of entries with none
+    there), and one of no debit and no credit, which holds no pair at all and scores 0."""
     rows = (_two_line_entries([(f"A{n}", "6000", "1300", 100.0) for n in range(5)]
-                              + [(f"B{n}", "6100", "1300", 100.0) for n in range(3)])
-            + _entry("ALLOC", ("1300", 0.0, 600.0), ("6000", 200.0, 0.0), ("6100", 200.0, 0.0),
-                     ("6900", 200.0, 0.0))
+                              + [(f"B{n}", "6100", "1300", 100.0) for n in range(4)])
+            + _entry("ALLOC", ("1300", 0.0, 600.0), ("6000", 300.0, 0.0), ("6100", 300.0, 0.0))
             + _entry("ONLY", ("6000", 50.0, 0.0), ("6100", 50.0, 0.0))
             + _entry("ZERO", ("6000", 0.0, 0.0), ("1300", 0.0, 0.0)))
     tiny = _ledger(rows)
-    X, old = build_features(tiny), _set_reading_of_pair_and_size(tiny)
-    entries, holding_a_pair = 11, 10
-    # ALLOC holds 6000>1300 (six entries), 6100>1300 (four) and 6900>1300 (one); ONLY's pair is
-    # its debit accounts as one string, held once; ZERO holds none, and the share is of the ten
-    # that hold one, as before
-    assert X.loc["ALLOC", "account_pair_freq"] == 1 / holding_a_pair
-    assert X.loc["A0", "account_pair_freq"] == 6 / holding_a_pair
-    assert X.loc["B0", "account_pair_freq"] == 4 / holding_a_pair
-    assert X.loc["ONLY", "account_pair_freq"] == 1 / holding_a_pair == old.loc["ONLY", "account_pair_freq"]
-    assert X.loc["ZERO", "account_pair_freq"] == 0.0 == old.loc["ZERO", "account_pair_freq"]
-    # debits: 6000 in six entries, 6100 in four, 6900 in one (ONLY counts as "6000|6100", held
-    # by it alone); ZERO has none, alone in that
-    assert X.loc["ALLOC", "debit_account_freq"] == 1 / entries
-    assert X.loc["ONLY", "debit_account_freq"] == 1 / entries == old.loc["ONLY", "debit_account_freq"]
-    assert X.loc["A0", "debit_account_freq"] == 6 / entries
-    assert X.loc["ZERO", "debit_account_freq"] == 1 / entries == old.loc["ZERO", "debit_account_freq"]
-    # credits: 1300 in nine entries; ONLY and ZERO have none
-    assert X.loc["ALLOC", "credit_account_freq"] == 9 / entries
-    for entry_id in ("ONLY", "ZERO"):
-        assert X.loc[entry_id, "credit_account_freq"] == 2 / entries == old.loc[entry_id, "credit_account_freq"]
+    X, old = build_features(tiny), set_reading.pair_and_size(tiny)
+    entries, holding_a_pair = 12, 11
+    # ALLOC holds 6000>1300 (six entries: the five A, as their strings, and itself) and 6100>1300
+    # (five). The shares are of the eleven entries that hold a pair, as before. Its whole string,
+    # "6000|6100>1300", is held by it alone.
+    assert (X.loc["ALLOC", "account_pair_freq"], old.loc["ALLOC", "account_pair_freq"]) == (
+        5 / holding_a_pair, 1 / holding_a_pair)
+    # debits: 6000 in six entries, 6100 in five; ONLY counts once, as "6000|6100", which the set
+    # reading shares between the two
+    assert (X.loc["ALLOC", "debit_account_freq"], old.loc["ALLOC", "debit_account_freq"]) == (
+        5 / entries, 2 / entries)
+    # credits: 1300 in ten entries
+    assert X.loc["ALLOC", "credit_account_freq"] == 10 / entries
+    for entry_id in sorted(set(X.index) - {"ALLOC"}):  # everything else, as before
+        for column in ("account_pair_freq", "debit_account_freq", "credit_account_freq"):
+            assert X.loc[entry_id, column] == old.loc[entry_id, column], (entry_id, column)
+    # which, for the record: the A entries' pair "6000>1300" is held by the five of them alone
+    # (ALLOC's string is another), ONLY's by it alone, and ZERO holds none
+    assert [X.loc[e, "account_pair_freq"] for e in ("A0", "B0", "ONLY", "ZERO")] == [
+        5 / holding_a_pair, 4 / holding_a_pair, 1 / holding_a_pair, 0.0]
+    assert [X.loc[e, "debit_account_freq"] for e in ("A0", "ONLY", "ZERO")] == [
+        5 / entries, 2 / entries, 1 / entries]  # ONLY's set of debit accounts is ALLOC's too
+    assert [X.loc[e, "credit_account_freq"] for e in ("ONLY", "ZERO")] == [2 / entries, 2 / entries]

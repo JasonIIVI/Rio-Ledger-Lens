@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from .ingest import entry_level
-from .jets import _entry_account_pairs, _entry_pairs
+from .jets import _entry_account_pairs, _entry_pairs, _stacked
 
 #: Column order is fixed so a fitted model always sees the same matrix.
 FEATURE_COLUMNS = (
@@ -55,9 +55,8 @@ def _freq_encode(series: pd.Series) -> pd.Series:
 def _rarest(held: pd.DataFrame, column: str) -> pd.Series:
     """For each entry, how many entries hold the rarest of its values of ``column``.
 
-    ``held`` has one row per entry and value. On a two-line entry each side has one
-    value and the entry one pair, so this is the count of entries with that value, which
-    is what a frequency encoding of the entry's own value counted.
+    ``held`` has one row per entry and value: an entry read by its pairs a row for each of
+    its pairs or accounts, every other entry one row, its string.
     """
     counts = held[column].value_counts()
     return held[column].map(counts).astype("int64").groupby(held["entry_id"]).min()
@@ -107,38 +106,36 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     n_entries = len(entries)
 
     # --- per-entry account structure -------------------------------------
-    # An entry is read by its pairs, each account it debits against each it credits, as
-    # JET-08 reads it, and by each account on either side: an entry's whole set of accounts
-    # as one string made every payroll run and allocation a combination seen once. Each
-    # frequency is the share of entries holding the entry's rarest pair or account. A share
-    # is a count of entries divided by a number of entries, as value_counts(normalize=True)
-    # divided them, so a two-line entry's values are what they were to the last bit.
+    # An entry of more than two lines is read by its pairs, each account it debits against
+    # each it credits, as JET-08 reads it, and by each account on either side: an entry's whole
+    # set of accounts as one string made every payroll run and allocation a combination seen
+    # once. Each such frequency is the share of entries holding the entry's rarest pair or
+    # account, counting each entry not read by pairs once, by its string.
     #
-    # An entry with lines on one side only has no pair, and keeps the reading it had in full:
-    # its pair, as JET-08 reads it, is that side's accounts as one string, and each side's
-    # frequency is the share of entries whose accounts there are the same set (with none
-    # there, for the side it lacks). Where another entry's rarest account is counted, it
-    # counts once, by that string: so a two-line entry of two debit lines, which an extract
-    # can hold, moves no other entry's count.
-    sides = _entry_pairs(df).set_index("entry_id")
-    two_sided = sides.index[sides["debit_accounts"].notna() & sides["credit_accounts"].notna()]
-    is_two_sided = ids.isin(two_sided).to_numpy()
-    pairs = _entry_account_pairs(df).drop_duplicates(["entry_id", "pair"])
-    rarest_pair = _rarest(pairs, "pair")
-    # of the entries that hold a pair (an entry of no debit and no credit holds none and
-    # scores 0), as the encoding of the pair string left such an entry out
-    pair_freq = (rarest_pair.reindex(ids) / len(rarest_pair)).fillna(0.0)
+    # Every other entry (two lines or fewer, lines on one side only, or a line carrying both a
+    # debit and a credit: ``_entry_account_pairs`` says which) keeps the reading it had in full,
+    # computed as it was: its sides and its pair as strings, frequency-encoded over every entry.
+    # So a two-line entry's values are what they were to the last bit, by construction.
+    sides = _entry_pairs(df)
+    pairs = _entry_account_pairs(df, sides).drop_duplicates(["entry_id", "pair"])
+    paired = pairs.loc[pairs["by_pairs"], "entry_id"].unique()
+    by_pairs = ids.isin(paired).to_numpy()
+    sides = sides.set_index("entry_id")
+    # A share is a count of entries divided by a number of entries, the division
+    # value_counts(normalize=True) makes. The pair's is of the entries that hold one (an entry
+    # of no debit and no credit holds none), as the encoding of the pair string's was.
+    rarest_pair = _rarest(pairs, "pair").reindex(ids).to_numpy(dtype=float) / len(sides)
+    pair_freq = np.where(by_pairs, rarest_pair, _freq_encode(sides["pair"].reindex(ids)).to_numpy(dtype=float))
     side_freq: dict[str, np.ndarray] = {}
     for side in ("debit", "credit"):
         as_sets = sides[f"{side}_accounts"]
-        held = (df.loc[(df[side] > 0) & df["entry_id"].isin(two_sided), ["entry_id", "account_code"]]
+        held = (df.loc[(df[side] > 0) & df["entry_id"].isin(paired), ["entry_id", "account_code"]]
                 .drop_duplicates().rename(columns={"account_code": "value"}))
-        one_sided = as_sets[as_sets.notna() & ~as_sets.index.isin(two_sided)]
-        if len(one_sided):
-            held = pd.concat([held, one_sided.rename("value").reset_index()], ignore_index=True)
+        others = as_sets[as_sets.notna() & ~as_sets.index.isin(paired)]
+        held = _stacked(held, others.rename("value").reset_index())
         rarest = _rarest(held, "value").reindex(ids).to_numpy(dtype=float) / n_entries
         before = _freq_encode(as_sets.reindex(ids).fillna("")).to_numpy(dtype=float)
-        side_freq[side] = np.where(is_two_sided, rarest, before)
+        side_freq[side] = np.where(by_pairs, rarest, before)
 
     # --- amount relative to the account it landed in ----------------------
     # Robust z-score in log space, matching JET-11's reasoning: transaction
@@ -166,19 +163,15 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
         .first()
     )
     entry_account = per_entry_account["account_code"]
-    # The entry is sized by that same line, not by its total: the baseline is one of lines, and
-    # a payroll run's total is far larger than any line of it. A balanced two-line entry's
-    # largest line is its total.
+    # An entry read by its pairs is sized by that same line, not by its total: the baseline is
+    # one of lines, and a payroll run's total is far larger than any line of it. The line is
+    # capped at the entry's amount, because a negative debit or credit can make a line larger
+    # than its entry: an entry that debits 100 and credits 150 and -50 has a line of 150 on a
+    # side whose total is 100.
     entry_amount = entries.set_index("entry_id")["entry_amount"]
-    # Capped at the entry's amount, because a negative debit or credit can make a line larger
-    # than its entry: a line can exceed its side's total when another line on that side is
-    # negative, and a negative line's absolute amount can exceed the entry's. The measured
-    # held-out ledger's JE-2025-005094 debits 164.46 and credits -318.14, so its largest line
-    # (318.14) is not its amount (164.46). Capped, no two-line entry moves.
     largest_line = per_entry_account["abs_amount"].clip(upper=entry_amount)
-    # An entry with lines on one side only keeps its amount, as it had: a two-line entry of two
-    # debit lines is sized by both. (JE-2025-005094, whose only credit is negative, is one.)
-    size = largest_line.where(largest_line.index.isin(two_sided), entry_amount)
+    # Every other entry is sized at its amount, as it was.
+    size = largest_line.where(largest_line.index.isin(paired), entry_amount)
     entry_log_amount = np.log10(size.clip(lower=0.01))
 
     med = entry_account.map(stats["median"])
@@ -207,7 +200,7 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     lag = (entries["posting_date"].dt.normalize() - entries["entered_at"].dt.normalize()).dt.days
     out["posting_lag_days"] = lag.astype(float).values
 
-    out["account_pair_freq"] = pair_freq.to_numpy(dtype=float)
+    out["account_pair_freq"] = pair_freq
     out["user_freq"] = _freq_encode(entries["created_by"]).values
     out["source_freq"] = _freq_encode(entries["source"]).values
     out["debit_account_freq"] = side_freq["debit"]

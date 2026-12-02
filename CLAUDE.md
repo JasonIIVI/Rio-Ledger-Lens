@@ -62,15 +62,15 @@ there.
   `test` and `score` take `--activity` to print the flags by activity type. The default and
   held-out ledgers and every output without `--activity` are unchanged; the measurement is
   still to come.
-- The multi-line reading (week 7, PR B, `week7/multi-line-reading`): JET-08 reads an entry by
-  its account pairs (each debit account against each credit account, a pair counted by the
-  entries holding it) and flags it once when any pair is rare, threshold unchanged; the
-  model's pair features take the entry's rarest pair or account and `amount_z_in_account`
-  its largest line, capped at the entry's amount; an entry with lines on one side only keeps
-  every reading it had; `entry_level` takes an entry's first fields from its lowest
-  `line_no`. On the default, held-out and development-seed ledgers nothing moves (tests
-  compare with copies of the old code); on the recorded QuickBooks quarter JET-08 flags 73
-  entries where it flagged 79.
+- The multi-line reading (week 7, PR B, `week7/multi-line-reading`): an entry of more than two
+  lines, with an account on each side and no line carrying both a debit and a credit, is read
+  by its pairs (each debit account against each credit account): JET-08 counts a pair by the
+  entries holding it and flags the entry once when any pair is rare, threshold unchanged; the
+  model's pair features take its rarest pair or account and `amount_z_in_account` its largest
+  line, capped at the entry's amount. Every other entry keeps every reading it had and counts
+  once, by its string; `entry_level` takes first fields from the lowest `line_no`. Two-line
+  ledgers read as before by construction (tests compare with copies of the old code); on the
+  recorded QuickBooks quarter JET-08 flags 75 entries where it flagged 79.
 
 **Decided by the maintainer, still in force:**
 
