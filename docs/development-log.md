@@ -1727,7 +1727,7 @@ References inside the moved bullets to "this file", the module table or a rule n
   and held-out ledgers, printed the same bytes as this branch on 3.9 and 3.12 (the output
   folder's name aside), the generated CSVs were identical, and the workpapers matched cell for
   cell. Version unchanged (1.3.0).
-- **Verify before done** (`.cursor/skills/verify-before-done/`, no product change) — a
+- **Verify before done** (#55, `.cursor/skills/verify-before-done/`, no product change) — a
   coding agent cannot call a change done from a unit test or a description of the page.
   The skill's `scripts/verify.py prove` generates the ordinary synthetic ledger (default
   seed, no `--held-out`, no `--realistic`, no `--seed`) into a home outside the checkout,
