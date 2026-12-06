@@ -86,6 +86,12 @@ there.
   own activity kind (`remittance`), with no generated line or label changed; and a test
   rehearses the measurement's `test` and `score` on a development seed's realistic ledger, so
   CI's Linux jobs show any difference before the freeze.
+- A verification skill for coding agents (`.cursor/skills/verify-before-done/`): before
+  calling a change done, launch the dashboard on a disposable copy of the ordinary
+  synthetic ledger, record one escalate decision in the browser, and keep the screenshots
+  and command output. Detection, the dashboard and the CLI are unchanged. Narration and a
+  QuickBooks pull stay outside that run; both need a credential, and the skill does not
+  invent one.
 
 **Decided by the maintainer, still in force:**
 
