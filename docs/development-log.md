@@ -1841,3 +1841,15 @@ References inside the moved bullets to "this file", the module table or a rule n
   2026-12-02, the day #54 was opened. This records the commit and corrects the day to
   2026-12-09 in both, as CLAUDE.md's bump recipe says. Documentation only; version unchanged
   (1.4.0).
+- **The seed comments corrected (`fix/stale-seed-comments`, after v1.4.0)** — the comments above
+  `REALISTIC_SEED` (`realistic.py`) and `HELD_OUT_SEED` (`generate.py`) said the tests "fail if
+  anything generates with this one". That stopped being so when each measurement removed its
+  guard from `tests/conftest.py`; the realistic one was found while `src/` was frozen (rule 11),
+  so it was disclosed in `docs/realistic.md` and in the v1.4.0 release notes and left, and
+  CLAUDE.md listed both under "Known and left as they are". Each comment now says the tests
+  failed on the seed until its measurement, and that since it session fixtures regenerate the
+  measured ledgers from the seed, each pinned by its digest (`held_out_raw`; `realistic_raw` and
+  `realistic_ordinary_raw`). The disclosure in `docs/realistic.md` stays as it was written, with
+  a note that the comments were corrected; CLAUDE.md's known-and-left entry goes. Comments and
+  documentation only: no generated ledger, output or figure changes; version unchanged
+  (1.4.0).

@@ -60,6 +60,10 @@ there.
 
 - The v1.4.0 tag recorded (`docs/record-v1.4.0`): the table above names its commit, `95b5eb2`,
   and the release's day is corrected to 2026-12-09 there and in the changelog.
+- The seed comments corrected (`fix/stale-seed-comments`): above `REALISTIC_SEED` and
+  `HELD_OUT_SEED` they no longer say the tests fail if anything generates with the seed, which
+  stopped being so when each measurement removed its guard; they say what the tests do since.
+  Comments only.
 
 **Decided by the maintainer, still in force:**
 
@@ -86,10 +90,7 @@ requested model; the CLI's own reads after its open (`narrate`, `report --db`,
 `summary --db`) are still a traceback if the file fails in between; one test runs in no CI
 job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`); JET-07 still
 fingerprints an entry by its whole set of accounts as one string (`jets._entry_pairs`), by
-design: a re-posted entry repeats every account, so it is not read by pairs. The comments above
-`REALISTIC_SEED` (`realistic.py`) and `HELD_OUT_SEED` (`generate.py`) still say the tests fail
-if anything generates with the seed, which stopped being so when each measurement removed its
-guard (disclosed in `docs/realistic.md`; `src/` was frozen when the realistic one was found).
+design: a re-posted entry repeats every account, so it is not read by pairs.
 
 - **Next** — in the order the maintainer set on 2026-11-16, week 7 being done (the realistic
   ledger, its multi-line reading, and its measurement, made once on 2026-12-02 and published
