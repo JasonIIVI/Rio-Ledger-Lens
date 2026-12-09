@@ -14,7 +14,7 @@ them together with the caveat they need.
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-12-02
+## [1.4.0] - 2026-12-09
 
 ### Added
 - `generate --realistic` writes a ledger with the multi-line activity real books hold, all of

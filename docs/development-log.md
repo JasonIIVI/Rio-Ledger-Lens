@@ -1831,3 +1831,13 @@ References inside the moved bullets to "this file", the module table or a rule n
     own activity kind (`remittance`), with no generated line or label changed; and a test
     rehearses the measurement's `test` and `score` on a development seed's realistic ledger, so
     CI's Linux jobs show any difference before the freeze.
+- **The v1.4.0 tag recorded (`docs/record-v1.4.0`, after v1.4.0)** — v1.4.0 is #51 to #53 and
+  the measurement with the version bump (#54 `week7/realistic-measurement`, squash-merged
+  2026-12-09 as `95b5eb2`, its tree that of `5718877`, the reviewed head), tagged on `95b5eb2`
+  (annotated, once `main`'s CI on it was green on all seven checks; the release published
+  2026-12-09 22:06 UTC) with the notes reviewed for claims on 2026-12-02. The bump could
+  not name its own squash-merge commit or know the day its release would be published:
+  CLAUDE.md's row said "to be recorded", and it and the changelog's `[1.4.0]` heading gave
+  2026-12-02, the day #54 was opened. This records the commit and corrects the day to
+  2026-12-09 in both, as CLAUDE.md's bump recipe says. Documentation only; version unchanged
+  (1.4.0).
