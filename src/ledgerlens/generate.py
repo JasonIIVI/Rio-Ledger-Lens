@@ -45,9 +45,11 @@ BUSINESS_END_HOUR = 18
 DEFAULT_SEED = 20260922
 
 #: The held-out ledger's seed, written down in the commit that adds the held-out code and
-#: passed to the generator for the first time only once that code is frozen (the
-#: `held-out-freeze` tag): nothing is tuned on what it gives. The tests use other seeds,
-#: and fail if anything generates with this one.
+#: passed to the generator for the first time only once that code was frozen (the
+#: `held-out-freeze` tag): nothing is tuned on what it gives. The tests use other seeds;
+#: until the measurement they also failed if anything generated with this one, and since it a
+#: session fixture regenerates the measured ledger from it, pinned by its digest (`held_out_raw`
+#: in `tests/conftest.py`).
 HELD_OUT_SEED = 20261019
 
 

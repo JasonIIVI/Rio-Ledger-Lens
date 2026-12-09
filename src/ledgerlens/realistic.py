@@ -45,9 +45,11 @@ from .generate import (
 )
 
 #: The realistic ledger's measurement seed, written down before the code that reads multi-line
-#: entries is fixed, and passed to the generator for the first time only once that code is
+#: entries was fixed, and passed to the generator for the first time only once that code was
 #: frozen (the `realistic-freeze` tag): nothing is tuned on what it gives. The tests use other
-#: seeds, and fail if anything generates with this one.
+#: seeds; until the measurement they also failed if anything generated with this one, and since
+#: it two session fixtures regenerate the measured ledgers from it, each pinned by its digest
+#: (`realistic_raw` and `realistic_ordinary_raw` in `tests/conftest.py`).
 REALISTIC_SEED = 20261202
 
 

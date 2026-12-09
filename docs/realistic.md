@@ -894,6 +894,8 @@ period_end_manual_revenue  8            8                0    0.16        0.0000
   purpose. `src/` cannot change until the measurement is merged (rule 11), so the comment is
   disclosed here and left as it is. The same sentence above `HELD_OUT_SEED` in
   `src/ledgerlens/generate.py` has stood since the held-out measurement removed that guard.
+  (Both comments were corrected on 2026-12-09, after this measurement was merged, by
+  `fix/stale-seed-comments`; this disclosure is left as it was written.)
 - **What ran on the seed.** Each ledger was generated once, by the two `generate` commands
   above. The 3.9 shell generated nothing: it checked the five files' sha256 against the ones
   recorded at generation and read them. Since the measurement's commit,
