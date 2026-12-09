@@ -45,7 +45,7 @@ there.
 
 | Version | Pull requests | Tag on | Published (UTC) |
 |---|---|---|---|
-| v1.4.0 | #51 to #53, and #54 (the realistic measurement and the version bump) | to be recorded | 2026-12-02 |
+| v1.4.0 | #51 to #53, and #54 (the realistic measurement and the version bump) | `95b5eb2` | 2026-12-09 |
 | v1.3.0 | #39, #41 to #48, and the version bump | `6f2c561` | 2026-12-01 |
 | v1.2.2 | #32 to #37, bump #38 | `a1bde96` | 2026-11-24 |
 | v1.2.1 | #21 to #30, bump #31 | `589c06a` | 2026-11-11 |
@@ -56,7 +56,10 @@ there.
 | v0.3.1 | #3 to #5 | `23b1e83` | 2026-09-25 |
 | v0.3.0 | #2 | `7973953` | 2026-09-23 |
 
-**On `main` since v1.4.0:** Nothing yet.
+**On `main` since v1.4.0:**
+
+- The v1.4.0 tag recorded (`docs/record-v1.4.0`): the table above names its commit, `95b5eb2`,
+  and the release's day is corrected to 2026-12-09 there and in the changelog.
 
 **Decided by the maintainer, still in force:**
 
