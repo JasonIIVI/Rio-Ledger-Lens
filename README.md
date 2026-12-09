@@ -102,9 +102,9 @@ the multi-line activity real books hold (payroll runs, month-end allocations, in
 their partial payments, accruals and their reversals, corrections, suspense and intercompany
 entries), from its own random streams. All of that activity is legitimate and labelled normal;
 the activity file names the kind of every entry, and `test` and `score` take it with
-`--activity` to print how often each kind is flagged. Its measurement is registered in
-[docs/realistic.md](docs/realistic.md#registration) and still to come: it will be made once,
-and no figure from a realistic ledger is quoted here until then.
+`--activity` to print how often each kind is flagged. It was measured once, on 2026-12-02, as
+registered beforehand in [docs/realistic.md](docs/realistic.md#registration): the figures, with
+their caveat, are under [The realistic ledger](#the-realistic-ledger).
 
 ## The tests
 
@@ -217,8 +217,8 @@ not a point where the bands start to work; `docs/tuning.md` has the simulation b
 
 Week 2 added an Isolation Forest over 16 engineered per-entry features. No feature encodes a
 rule's answer - day-of-week is cyclical rather than a weekend flag - so the two tiers stay
-genuinely independent. Two features (`n_lines`, `posting_lag_days`) are constant in the current
-generator and are dropped automatically at fit time.
+genuinely independent. Two features (`n_lines`, `posting_lag_days`) are constant on the default
+ledger and are dropped automatically at fit time (on the realistic ledger, below, both vary).
 
 Putting both tiers side by side on the default ledger:
 
@@ -246,6 +246,16 @@ The reason is the same circularity described above: these anomalies were *define
 violations, so a model forbidden from encoding those rules has little left to find. Breaking
 that is the explicit goal of the next milestone - injecting archetypes no rule describes, and
 re-measuring both tiers against them.
+
+The re-ranking above was measured on two-line ledgers. On
+[the realistic ledger](#the-realistic-ledger) the model's top 25, 50, 100 and 200 hold 0, 1, 5
+and 11 anomalies, against 18, 23, 27 and 36 on the ordinary ledger of the same seed, read as
+counts at every cut, as registered. Those figures come with their own caveat:
+
+> The realistic activity is multi-line business a company's books hold (payroll, allocations,
+> invoices, bills, payments, accruals, corrections, suspense and intercompany amounts), drawn by
+> one generator. These figures are one seed of patterns written for this project: not real
+> books, and no evidence about any company's.
 
 What the model *can* perceive is visible per archetype:
 
@@ -306,6 +316,118 @@ round trip and the drip. So the model tier catches one of the five, an amount un
 dollars on an ordinary pair, which its `log_amount` feature sees by design, and none of the
 other four. That is one ledger, one seed and 43 entries of patterns written for this project,
 not real fraud.
+
+### The realistic ledger
+
+Every ledger above is made of two-line entries. `ledgerlens generate --realistic` writes the
+ordinary ledger of a seed plus the multi-line activity real books hold: payroll runs, month-end
+allocations, invoices with a tax line, bills, the monthly remittances of payroll withholdings and
+sales tax, partial payments, accruals and their reversals, corrections, suspense and
+intercompany amounts. All of it is legitimate and labelled normal, and an activity file, read
+only by the evaluation, names each entry's kind. It was measured as the held-out ledger was.
+What would be reported, and how each figure is read, was written down first, in
+[docs/realistic.md](docs/realistic.md#registration), which also carries the output as printed;
+then the code was frozen at the tag `realistic-freeze`, and the realistic ledger and the
+ordinary ledger of the same seed were each generated once, with a seed nothing had generated
+with before. Measured on 2026-12-02, the same on Python 3.12 and 3.9. Every figure in this
+section comes with this caveat:
+
+> The realistic activity is multi-line business a company's books hold (payroll, allocations,
+> invoices, bills, payments, accruals, corrections, suspense and intercompany amounts), drawn by
+> one generator. These figures are one seed of patterns written for this project: not real
+> books, and no evidence about any company's.
+
+| Ledger | Entries | Lines | Lines per entry |
+|---|---:|---:|---:|
+| realistic | 7,471 | 20,836 | 2.79 |
+| ordinary, same seed | 5,209 | 10,418 | 2.00 |
+
+2,262 of the realistic ledger's entries are the added activity, at 4.61 lines each on average;
+stripped of them, the realistic ledger is the ordinary one, line for line and label for label.
+
+**The rule tier.** The eleven archetypes are the same entries on both ledgers, and their figures
+stay partly circular, as `test` prints beside them:
+
+> Read these sceptically. For eight of eleven archetypes the generator injects the anomaly using
+> the same definition the test looks for, so recall on those is close to tautological. The other
+> three, benford_drift, dormant_account and rare_account_pair, are not injected by exactly that
+> definition, so which test catches them depends on the draw: on the default ledger, mostly tests
+> written for something else. Their recall says how they happened to be injected, not how well
+> anything detects them.
+
+| | Realistic | Ordinary, same seed |
+|---|---:|---:|
+| Precision | 0.487 | 0.839 |
+| Recall | 1.000 | 1.000 |
+| Recall by archetype | 1.0 for each of the eleven | 1.0 for each of the eleven |
+| Entries flagged | 160 | 93 |
+| Of them, not anomalies | 82 | 15 |
+
+Precision counts every false flag, the added entries' included. On the ordinary entries alone,
+the realistic ledger's tests flag 101 where the ordinary ledger's flag 93: JET-09 flags 2 of them
+where it flags 4, and JET-11 21 where it flags 8; the other ten tests flag as many as on the
+ordinary ledger. Only the tests that read the population (JET-07, JET-08, JET-09 and JET-11)
+could move there.
+
+**False positives on the realistic activity.** Every added entry is legitimate, so every rule
+flag on one is a false positive. By kind, as `test --activity` prints them:
+
+| Activity | Entries | Flagged | Flag rate | Tests |
+|---|---:|---:|---:|---|
+| payroll | 48 | 0 | 0.0% | none |
+| allocation | 72 | 28 | 38.9% | JET-11 24, JET-12 5 |
+| sales_invoice | 900 | 0 | 0.0% | none |
+| vendor_bill | 648 | 0 | 0.0% | none |
+| remittance | 46 | 23 | 50.0% | JET-11 23 |
+| partial_payment | 250 | 0 | 0.0% | none |
+| accrual | 23 | 1 | 4.3% | JET-12 1 |
+| accrual_reversal | 23 | 0 | 0.0% | none |
+| correction | 60 | 3 | 5.0% | JET-12 3 |
+| suspense | 96 | 1 | 1.0% | JET-12 1 |
+| intercompany | 96 | 3 | 3.1% | JET-12 3 |
+
+In the two groups registered beforehand, which name the tests that raised a flag, not why: from
+multi-line handling (JET-08 and JET-11), JET-11's flags on 24 allocations and 23 remittances, and
+none from JET-08; from ordinary keying patterns that realistic activity has more of (JET-07,
+JET-12 and the time-of-keying tests JET-02, JET-03 and JET-04), JET-12's flags on 5 allocations,
+1 accrual, 3 corrections, 1 suspense entry and 3 intercompany entries, and none from the other
+four. No other test flags an added entry. No cause is claimed for any of these flags: none has
+been shown by the evidence the registration asks for, the same line or entry answered
+differently in two-line form.
+
+**The model tier.** On the realistic ledger `n_lines` and `posting_lag_days` vary, and the model
+uses all 16 features; on the ordinary ledger both are constant, and dropped. Each ledger's tier
+segments:
+
+| Segment | Realistic: entries | Truly anomalous | Ordinary: entries | Truly anomalous |
+|---|---:|---:|---:|---:|
+| both tiers agree | 23 | 9 | 28 | 28 |
+| rules only | 137 | 69 | 65 | 50 |
+| model only | 126 | 0 | 76 | 0 |
+| neither | 7,185 | 0 | 5,040 | 0 |
+
+The model's budget is 149 entries on the realistic ledger and 104 on the ordinary one (each
+ledger's "model only" and "both" entries). The added entries are all normal, so the base rate
+falls and the lift ratio would rise at the same precision; lift is therefore read through how
+many anomalies the model's top N holds, and no single cut is headlined:
+
+| Top N by model score | Anomalies found, realistic | Anomalies found, ordinary |
+|---:|---:|---:|
+| 25 | 0 | 18 |
+| 50 | 1 | 23 |
+| 100 | 5 | 27 |
+| 200 | 11 | 36 |
+
+At each cut the realistic ledger's top N holds fewer anomalies than the ordinary ledger's. This
+is not a measurement of detection on legitimate multi-line books: the realistic ledger carries
+no new anomaly type, so these figures are about false positives and about how the tiers agree.
+As `score` prints beside them:
+
+> The same circularity applies to the model tier: these anomalies were defined as rule
+> violations, so almost every anomaly the model ranks highly, the rules had already caught. Read
+> the lift as re-ranking of the rule tier's queue, not as independent detection. Only the
+> held-out archetypes, which no rule describes, measure it as a detector: how many of them its
+> budget holds, against chance.
 
 ## The narrative layer and the human loop
 
@@ -770,10 +892,10 @@ flowchart LR
 - [x] **Week 8, hardening** — a changelog and issue templates, the MCP server's tests and a
       coverage floor in CI, a type check with mypy, faster `score` and `test` with outputs
       unchanged, and the whole suite in CI with every extra installed (v1.3.0)
-- [ ] **Next** — week 7's separate realistic ledger: the generator and the activity report
-      are in (`generate --realistic`), every figure above stays as measured, and the
-      measurement itself (registered first, made once) is still to come; then packaging under
-      a new distribution name
+- [x] **Week 7** — a separate realistic ledger of multi-line activity (`generate --realistic`),
+      entries of more than two lines read by their account pairs, and the realistic ledger
+      measured once after the code was frozen, as registered beforehand (v1.4.0)
+- [ ] **Next** — packaging under a new distribution name
 
 What each release changed, the fixes of v1.2.1 and v1.2.2 included, is summarised in
 [CHANGELOG.md](CHANGELOG.md), which links to every release's full notes.
@@ -785,11 +907,24 @@ the held-out measurement was registered before it was made, and what was seen be
 
 - Synthetic data cannot capture adaptive behaviour: real fraud adjusts to the controls
   looking for it.
-- The generator writes two-line journal entries only, which also keeps two model features
-  (`n_lines`, `posting_lag_days`) constant on synthetic data. A QuickBooks pull does have
-  multi-line entries, but far too few entries for the model tier to mean anything.
-  `generate --realistic` adds multi-line activity; what will be measured on it, and how, is
-  registered before the measurement in [docs/realistic.md](docs/realistic.md#registration).
+- The default and held-out ledgers are two-line journal entries only, which also keeps two
+  model features (`n_lines`, `posting_lag_days`) constant on them. For longer entries, JET-08
+  and the model's three pair features read an entry of more than two lines by its account
+  pairs, `amount_z_in_account` sizes it by its largest line, and an entry's description,
+  source, user, dates and times are its lowest-numbered line's. The realistic ledger adds
+  multi-line activity, and its one measurement ([The realistic ledger](#the-realistic-ledger))
+  says what that activity does to the rule tier's false positives and to how the two tiers
+  agree: there the model's top 25, 50, 100 and 200 hold 0, 1, 5 and 11 anomalies, against 18,
+  23, 27 and 36 on the ordinary ledger of the same seed. Its caveat: "The realistic activity is
+  multi-line business a company's books hold (payroll, allocations, invoices, bills, payments,
+  accruals, corrections, suspense and intercompany amounts), drawn by one generator. These
+  figures are one seed of patterns written for this project: not real books, and no evidence
+  about any company's." It adds no anomaly, so nothing here measures detection on multi-line
+  books. The realistic ledger's own simplifications are listed in
+  [docs/realistic.md](docs/realistic.md): invoices and bills not paid in pieces stay open, the
+  payroll cash account is never funded, and a late-keyed entry can be keyed after `--end`. A
+  QuickBooks pull does have multi-line entries, but far too few entries for the model tier to
+  mean anything.
 - A company's controls are one approver list and one approval limit for every entry: no
   approval tiers by amount or account, no limit per user, and no effective dates (a list that
   changed during the year is applied to the whole year). With no controls file beside a
