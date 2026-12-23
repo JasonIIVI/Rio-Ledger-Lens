@@ -20,6 +20,10 @@ them together with the caveat they need.
   ledger that spells `Manual` or `Revenue` another way loads, and JET-05 (with JET-12, for
   `Manual`) then finds nothing.
 
+### Fixed
+- The dashboard's Benford chart sets the observed and the expected share of each first digit
+  side by side. It stacked one on the other, so the two could not be compared by eye.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added

@@ -5,6 +5,7 @@ Streamlit; it is to catch the class of breakage week 2 hit, where a deprecated
 argument silently collapsed every table, and to prove the review loop is wired.
 """
 
+import json
 import os
 import re
 import shutil
@@ -2311,3 +2312,14 @@ def test_the_benford_tab_gives_no_band_below_300_amounts_and_warns_first(data_di
     tab, kinds = _benford_tab(_run(data_dir, tmp_path / "other.sqlite"))  # 4 months: enough
     assert "Warning" not in kinds
     assert {m.label: m.value for m in tab.metric}["Conformity"] != "insufficient data"
+
+
+def test_the_benford_chart_sets_the_two_shares_side_by_side(data_dir, tmp_path):
+    """Its bars were stacked, Streamlit's default: the first digit's bar read about 0.6, a share
+    nothing in the ledger has, and observed could not be compared with expected by eye."""
+    tab, _ = _benford_tab(_run(data_dir, tmp_path / "review.sqlite"))
+    # "arrow_vega_lite_chart" in Streamlit 1.50, "vega_lite_chart" in the newest
+    chart, = (node for node in tab if node.type.endswith("vega_lite_chart"))
+    encoding = json.loads(chart.proto.spec)["encoding"]
+    assert encoding["xOffset"]["field"] == encoding["color"]["field"]
+    assert encoding["y"]["stack"] is False
