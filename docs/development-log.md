@@ -1901,3 +1901,11 @@ References inside the moved bullets to "this file", the module table or a rule n
   stacks the expected share on the observed one, so the two cannot be compared by eye.
   The reworked `prove` was run on macOS; on Linux only its tests have run, in CI. Version
   unchanged (1.4.0).
+- **The Benford chart, side by side** (`fix/benford-chart`) — the dashboard's chart gave
+  `st.bar_chart` an observed and an expected column and left its default, which stacks them:
+  the bar for a first digit of 1 read about 0.6, the sum of the two shares, and neither could be
+  compared with the other by eye. `stack=False` draws them side by side; a test reads it
+  from the chart's own specification under Streamlit 1.50 and 1.67. Seen in the first pictures
+  the verification skill took (#55) that waited for the chart to be drawn. The figures above
+  the chart, the CLI, the workpaper and the MCP tool never used it and are unchanged. Version
+  unchanged (1.4.0).

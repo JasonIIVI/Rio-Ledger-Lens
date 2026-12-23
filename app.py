@@ -724,7 +724,8 @@ with tab_benford:
         "observed": pd.Series(result["observed_prop"]),
         "expected": pd.Series(result["expected_prop"]),
     })
-    st.bar_chart(chart)
+    # Side by side: stacked, Streamlit's default, adds the two shares into one bar that means nothing.
+    st.bar_chart(chart, stack=False)
     st.caption(
         "Chi-square exceeds its critical value on almost any large population because its power "
         "grows with sample size. MAD with Nigrini's bands is the operative statistic. "
