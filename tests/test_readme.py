@@ -7,15 +7,17 @@ reader takes them to mean: that is what the caveat beside each of them is for.
 """
 
 import inspect
+import io
 import re
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
-from ledgerlens import evaluate, jets
+from ledgerlens import evaluate, ingest, jets
 from ledgerlens.features import FEATURE_COLUMNS
 from ledgerlens.model import combine, score_ledger
-from ledgerlens.schema import AnomalyType
+from ledgerlens.schema import ACCOUNT_TYPES, REQUIRED_COLUMNS, SOURCES, AnomalyType
 
 README_PATH = Path(__file__).resolve().parents[1] / "README.md"
 README = " ".join(README_PATH.read_text(encoding="utf-8").split())
@@ -25,7 +27,7 @@ FIRST_SCREEN = README.split(" ## ", 1)[0]
 
 #: The README writes small counts as words; a pinned figure has to be looked for as one.
 WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-         "eleven", "twelve")
+         "eleven", "twelve", "thirteen", "fourteen")
 
 
 @pytest.fixture(scope="module")
@@ -197,6 +199,57 @@ def test_the_prose_repeats_the_tables_figures_and_computes_its_counts(measured, 
     assert f"{WORDS[len(report.dropped_constant)].capitalize()} features ({names}) are constant" in README
     budget = inspect.signature(combine).parameters["model_top_pct"].default
     assert f"a budget (the top {budget:.0%} by rank, ties included)" in README
+
+
+def _own_ledger_section():
+    text = README_PATH.read_text(encoding="utf-8")
+    return text.split("## Use your own ledger", 1)[1].split("\n## ", 1)[0]
+
+
+def test_the_columns_table_is_the_column_contract():
+    rows = re.findall(r"^\| `(\w+)` \| (.+?) \|", _own_ledger_section(), flags=re.M)
+    assert [column for column, _ in rows] == list(REQUIRED_COLUMNS)
+    assert WORDS[len(REQUIRED_COLUMNS)] + " columns" in _own_ledger_section()
+    holds = dict(rows)
+    assert re.findall(r"`(\w+)`", holds["account_type"]) == list(ACCOUNT_TYPES)
+    assert re.findall(r"`(\w+)`", holds["source"]) == list(SOURCES)
+
+
+def test_the_own_ledger_example_is_a_balanced_entry_the_loader_accepts():
+    example = re.search(r"```csv\n(.*?)\n```", _own_ledger_section(), re.S).group(1)
+    assert example.splitlines()[0].split(",") == list(REQUIRED_COLUMNS)
+    lines = ingest.load_csv(io.StringIO(example))
+    entry = ingest.entry_level(lines)
+    assert len(lines) == 2 and entry["imbalance"].tolist() == [0.0]
+    assert set(lines["account_type"]) <= set(ACCOUNT_TYPES) and set(lines["source"]) <= set(SOURCES)
+
+
+def test_the_columns_that_may_be_blank_are_the_ones_the_table_says():
+    """The table marks what a blank is allowed in; the loader refuses one anywhere else."""
+    section = _own_ledger_section()
+    example = re.search(r"```csv\n(.*?)\n```", section, re.S).group(1)
+    raw = pd.read_csv(io.StringIO(example), dtype=str)
+    said = {c for c, holds in re.findall(r"^\| `(\w+)` \| (.+?) \|", section, flags=re.M) if "blank" in holds}
+    allowed = set()
+    for column in REQUIRED_COLUMNS:
+        try:
+            ingest.prepare(raw.assign(**{column: pd.NA}))
+        except ingest.SchemaError as exc:
+            assert f"{column} is blank" in str(exc)
+        else:
+            allowed.add(column)
+    assert said == allowed
+
+
+def test_a_source_or_account_type_spelled_another_way_is_as_quiet_as_the_readme_says(ledger, measured):
+    """The README warns that these two columns are matched exactly and not checked."""
+    fired = set(measured["flags"]["test_id"])
+    assert {"JET-05", "JET-12"} <= fired
+    manual = ingest.prepare(ledger[list(REQUIRED_COLUMNS)].assign(source=ledger["source"].str.lower()))
+    assert set(jets.run_all(manual)["test_id"]) == fired - {"JET-05", "JET-12"}
+    income = ingest.prepare(ledger[list(REQUIRED_COLUMNS)].assign(
+        account_type=ledger["account_type"].replace("Revenue", "Income")))
+    assert set(jets.run_all(income)["test_id"]) == fired - {"JET-05"}
 
 
 def test_the_readmes_controls_example_is_a_file_the_loader_accepts():

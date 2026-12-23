@@ -1,8 +1,10 @@
 """Column contract for a general ledger extract.
 
 Every module in LedgerLens reads and writes this shape. Keeping it in one
-place means a new source system (QuickBooks, NetSuite, a CSV a client
-emailed over) only has to be mapped once, in the ingest layer.
+place means a new source system only has to be mapped onto it once, before
+``ingest.prepare``. ``connectors/qbo.py`` does that for QuickBooks Online.
+Nothing maps any other source yet: a CSV has to carry these columns, under
+these names, already.
 """
 
 from __future__ import annotations
