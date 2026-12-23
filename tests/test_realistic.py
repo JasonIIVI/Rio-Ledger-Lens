@@ -1,7 +1,8 @@
 """The realistic ledger: the ordinary ledger for a seed, plus multi-line activity from its own streams.
 
-The recipes are developed and tested on DEV_SEEDS. REALISTIC_SEED is generated with once, after
-the code is frozen; until then a guard in conftest.py fails any test that generates with it.
+The recipes are developed and tested on DEV_SEEDS. REALISTIC_SEED was generated with once, after
+the code was frozen (a guard in conftest.py failed any test that generated with it until then);
+the measured ledgers are now session fixtures, reproduced by tests/test_realistic_measurement.py.
 The calendar is worked out here from first principles, not through the generator's helpers, so
 an expectation cannot share a mistake with them. Entries that belong together (an invoice and
 its payments, an accrual and its reversal, a correction's three entries) are matched by what
@@ -606,14 +607,6 @@ def test_a_short_range_leaves_out_what_does_not_fit_with_a_warning():
 def test_a_range_with_no_business_day_is_refused():
     with pytest.raises(ValueError, match="no business day"):
         generate_realistic_ledger(start=date(2024, 1, 1), end=date(2024, 1, 1))
-
-
-def test_the_measurement_seed_is_guarded():
-    with pytest.raises(pytest.fail.Exception, match="REALISTIC_SEED"):
-        realistic._RealisticStreams(realistic.REALISTIC_SEED)
-    # the ordinary half of the measured ledger comes from the same seed
-    with pytest.raises(pytest.fail.Exception, match="REALISTIC_SEED"):
-        generate_ledger(start=date(2024, 1, 1), end=date(2024, 1, 31), seed=realistic.REALISTIC_SEED)
 
 
 # --- the multi-line review (docs/realistic.md) ---------------------------------------------

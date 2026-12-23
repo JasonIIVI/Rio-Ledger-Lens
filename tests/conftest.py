@@ -20,24 +20,26 @@ from ledgerlens.ingest import prepare
 DEV_SEEDS = (20260922, 101, 202, 303)
 
 
-def pytest_configure(config):
-    """The realistic ledger is generated once, after the code is frozen, and never by a test.
+@pytest.fixture(scope="session")
+def realistic_raw():
+    """The realistic ledger as measured once, from the commit tagged realistic-freeze.
 
-    Every generation builds an ``_EntryBuilder`` from its seed, and the realistic rows come from
-    ``_RealisticStreams`` built from the same seed, so the guard sits on both. It is set before
-    collection, so a test module that generates at import is caught too; a test that generates
-    in a subprocess is not (none does). It is removed in the measurement's commit, as the
-    held-out ledger's guard was.
+    Until that measurement a guard here failed any test that generated with REALISTIC_SEED;
+    since it, the ledger is pinned (``REALISTIC_LEDGER_SHA256``) and what was printed is
+    reproduced by tests/test_realistic_measurement.py.
     """
-    from ledgerlens import generate, realistic
+    from ledgerlens.realistic import REALISTIC_SEED, generate_realistic_ledger
 
-    for cls in (generate._EntryBuilder, realistic._RealisticStreams):
-        def guarded(self, seed, _real=cls.__init__):
-            if seed == realistic.REALISTIC_SEED:
-                pytest.fail("generated with REALISTIC_SEED before the realistic measurement")
-            _real(self, seed)
+    return generate_realistic_ledger(seed=REALISTIC_SEED)
 
-        cls.__init__ = guarded
+
+@pytest.fixture(scope="session")
+def realistic_ordinary_raw():
+    """The ordinary ledger of REALISTIC_SEED, measured beside the realistic one: the realistic
+    ledger stripped of its added entries (pinned by ``ORDINARY_LEDGER_SHA256``)."""
+    from ledgerlens.realistic import REALISTIC_SEED
+
+    return generate_ledger(seed=REALISTIC_SEED)
 
 
 @pytest.fixture(scope="session")

@@ -45,6 +45,7 @@ there.
 
 | Version | Pull requests | Tag on | Published (UTC) |
 |---|---|---|---|
+| v1.4.0 | #51 to #53, and #54 (the realistic measurement and the version bump) | `95b5eb2` | 2026-12-09 |
 | v1.3.0 | #39, #41 to #48, and the version bump | `6f2c561` | 2026-12-01 |
 | v1.2.2 | #32 to #37, bump #38 | `a1bde96` | 2026-11-24 |
 | v1.2.1 | #21 to #30, bump #31 | `589c06a` | 2026-11-11 |
@@ -55,37 +56,17 @@ there.
 | v0.3.1 | #3 to #5 | `23b1e83` | 2026-09-25 |
 | v0.3.0 | #2 | `7973953` | 2026-09-23 |
 
-**On `main` since v1.3.0:**
+**On `main` since v1.4.0:**
 
-- The realistic generator and its activity report (week 7, PR A): `generate --realistic`
-  writes `realistic-ledger.csv`, `realistic-labels.csv` and `realistic-activity.csv`, and
-  `test` and `score` take `--activity` to print the flags by activity type. The default and
-  held-out ledgers and every output without `--activity` are unchanged; the measurement is
-  still to come.
-- The multi-line reading (week 7, PR B, `week7/multi-line-reading`): an entry of more than two
-  lines, with an account on each side and no line carrying both a debit and a credit, is read
-  by its pairs (each debit account against each credit account): JET-08 counts a pair by the
-  entries holding it and flags the entry once when any pair is rare, threshold unchanged; the
-  model's pair features take its rarest pair or account and `amount_z_in_account` its largest
-  line, capped at the entry's amount. Every other entry keeps every reading it had and counts
-  once, by its string; `entry_level` takes first fields from the lowest `line_no`. Two-line
-  ledgers read as before by construction (tests compare with copies of the old code); on the
-  recorded QuickBooks quarter JET-08 flags 75 entries where it flagged 79. `docs/realistic.md`
-  reviews every test and feature against the stopping rule on the development seeds: none
-  other misreads a multi-line entry.
-- The registration of the realistic measurement (week 7, PR C, `week7/realistic-registration`):
-  `docs/realistic.md` says, before anything is measured, which two ledgers are measured on
-  `REALISTIC_SEED` (the realistic ledger and the ordinary one of the same seed), the commands,
-  every figure reported and how each is read (false positives in two groups on the realistic
-  activity, a group naming which tests raised a flag, not why), the environment and the caveat;
-  rule 11 below protects it. Nothing has been generated with the seed. With it, the pre-freeze
-  review's code changes: JET-08 and the model's pair features count an entry with one account
-  on each side by every entry holding its pair, longer entries included, and a side of one
-  account by every entry holding it there (on the recorded QuickBooks quarter JET-08 now flags
-  73 entries, 75 of the 116 flagged); the monthly payroll and sales tax remittances are their
-  own activity kind (`remittance`), with no generated line or label changed; and a test
-  rehearses the measurement's `test` and `score` on a development seed's realistic ledger, so
-  CI's Linux jobs show any difference before the freeze.
+- The v1.4.0 tag recorded (`docs/record-v1.4.0`): the table above names its commit, `95b5eb2`,
+  and the release's day is corrected to 2026-12-09 there and in the changelog.
+- The seed comments corrected (`fix/stale-seed-comments`): above `REALISTIC_SEED` and
+  `HELD_OUT_SEED` they no longer say the tests fail if anything generates with the seed, which
+  stopped being so when each measurement removed its guard; they say what the tests do since.
+  Comments only.
+- The public docs corrected (`docs/truth-pass`): the README lists the ledger's fourteen columns
+  under "Use your own ledger", pinned to `REQUIRED_COLUMNS` by tests, and no longer calls the
+  held-out measurement a coming milestone. Documentation, a docstring and tests only.
 - A verification skill for coding agents (`.cursor/skills/verify-before-done/`): before
   calling a change done, launch the dashboard on a disposable copy of the ordinary
   synthetic ledger, record one escalate decision in the browser, and keep the screenshots
@@ -105,14 +86,18 @@ there.
   well clear, never lowered to get a change through (2026-11-24).
 - A deprecation warning from any library, laid at a `ledgerlens` line in `prepare`,
   `load_labels` or `build_features`, fails CI (the trade-off chosen in #21).
-- The PyPI name `ledgerlens` is taken (2026-11-10); the distribution name is the
-  maintainer's to choose.
+- The distribution name is `rio-ledger-lens` (2026-12-23); the command and the import stay
+  `ledgerlens`, a name another project's package holds on PyPI (2026-11-10).
+- A hosted demo runs on synthetic data only and holds no API key (2026-12-23).
 - A workpaper text over a cell's limit is cut with its length, not left to be cut silently
   (chosen while planning #34).
 - `benford --by` on a column the ledger lacks is one `error:` line (2026-11-24).
 - Dropping Python 3.9 (CI's 3.9 jobs run on `ubuntu-24.04`) is the maintainer's call.
 
-**Known and left as they are:** the narration system prompt still says "distinct tests"
+**Known and left as they are:** `source` and `account_type` are matched exactly and nothing checks
+their spelling, so a ledger that says `manual` or `Income` loads and JET-05 (and JET-12, for
+`manual`) finds nothing, without a word (the README says so; the importer is to settle it); the
+narration system prompt still says "distinct tests"
 (changing it would date the published eval silently); notes stored before #25 hold the
 requested model; the CLI's own reads after its open (`narrate`, `report --db`,
 `summary --db`) are still a traceback if the file fails in between; one test runs in no CI
@@ -120,20 +105,18 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`); JET-
 fingerprints an entry by its whole set of accounts as one string (`jets._entry_pairs`), by
 design: a re-posted entry repeats every account, so it is not read by pairs.
 
-- **Next** — in the order the maintainer set on 2026-11-16: week 7 as a separate ledger
-  (`generate --realistic`, from its own streams as the held-out ledger is, so the default
-  ledger, the eval cases and the held-out measurement do not move); and publishing last,
-  under another distribution name (on PyPI, `ledgerlens` has been another project's package
-  since 2026-11-10). Week 7's registration is done (`docs/realistic.md`); the freeze (the tag
-  `realistic-freeze`, on the maintainer's word) and the measurement are next. Open beyond that,
-  unchanged:
+- **Next** — in the order the maintainer approved on 2026-12-23: the agent verification skill
+  (#55) repaired and merged; a ledger loaded as an accounting system exports it (a mapping onto
+  the columns, and a test that cannot run on what the export lacks reported as not run); then
+  packaging as `rio-ledger-lens` with the dashboard inside the package, and the hosted demo; then
+  the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
   the workpaper and the MCP entry rows (the explain tool returns both); the prompt a note
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1571 tests on 3.9 (1 skipped) / 1591 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1584 tests on 3.9 (1 skipped) / 1604 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
@@ -161,7 +144,7 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 | `schema.py` | column contract, 11 anomaly archetypes, the 5 held-out ones (`HeldOutType`), US holiday calculator |
 | `coa.py` | chart of accounts for the fictional test company |
 | `generate.py` | labelled synthetic GL generator; `held_out=True` adds the held-out archetypes from their own streams (`HELD_OUT_SEED` used once, after the freeze) |
-| `realistic.py` | `generate_realistic_ledger`: the ordinary ledger for a seed plus multi-line activity (`RealisticActivity`, `REALISTIC_MIX`) from its own streams, all of it labelled normal, and a per-entry activity frame; `REALISTIC_SEED` is generated with once, after a freeze; skipped kinds warn (`ActivitySkipped`) |
+| `realistic.py` | `generate_realistic_ledger`: the ordinary ledger for a seed plus multi-line activity (`RealisticActivity`, `REALISTIC_MIX`) from its own streams, all of it labelled normal, and a per-entry activity frame; `REALISTIC_SEED` was generated with once, after the freeze (2026-12-02); skipped kinds warn (`ActivitySkipped`) |
 | `ingest.py` | validation + derived columns; `entry_level()` collapses lines to entries; `ledger_digest()` / `ledger_identity()`, the review-store key (`csv:<sha256>`, or `qbo:<realm>` from a `.identity.json` sidecar) |
 | `controls.py` | a company's approver list (JET-12) and approval limit (JET-06) from `<stem>.controls.json` beside the ledger; `DEFAULT_CONTROLS` (the synthetic company's) when there is none; a file that cannot be used is refused, never replaced |
 | `jets.py` | 12 deterministic tests + severity-weighted risk score; JET-06 and JET-12 read a `Controls` |
@@ -252,7 +235,10 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
     is merged, but for the version string in `src/ledgerlens/__init__.py` that the
     measurement's own pull request raises; a defect found then is disclosed in
     `docs/realistic.md`, not fixed. What is reported is registered there first. A later change
-    that moves the realistic figures labels the new ones "re-measured".
+    that moves the realistic figures labels the new ones "re-measured". The measurement was
+    made on 2026-12-02 from the tag (`23429c3`), and its figures are the ones published in
+    `docs/realistic.md` and the README; the guard is gone, and the measured ledgers are session
+    fixtures that `tests/test_realistic_measurement.py` reproduces.
 
 ## The honest framing of the results
 
@@ -275,6 +261,19 @@ is reported registered first in `docs/limitations.md` (rule 10): the model's bud
 the 43 held-out entries against 0.86 by chance, all of them token amounts, and none of the four
 other archetypes (three of which exist only between entries). Quote that beside the default
 figures, and do not quietly report the flattering number.
+
+Week 7 measured a realistic ledger once, at its freeze, as registered first in
+`docs/realistic.md` (rule 11): the ordinary ledger of a seed plus 2,262 entries of legitimate
+multi-line activity, beside the ordinary ledger of the same seed. The rule tier's precision is
+0.487 there against 0.839 on the ordinary ledger, every false flag counted; on the added activity
+only JET-11 (allocations, remittances) and JET-12 (allocations, accruals, corrections,
+suspense and intercompany entries) raise flags, and no cause is claimed for them; the model's
+top N holds fewer anomalies at every printed cut. It carries no new anomaly type, so it
+measures false positives and the tiers' agreement, not detection on multi-line books. Quote any
+of it only with its caveat, in its one wording: "The realistic activity is multi-line business a
+company's books hold (payroll, allocations, invoices, bills, payments, accruals, corrections,
+suspense and intercompany amounts), drawn by one generator. These figures are one seed of
+patterns written for this project: not real books, and no evidence about any company's."
 
 The narrative eval has the same shape of caveat: it grades properties (grounded, specific,
 non-assertive, confidence in band), not insight. A note can pass every check and still be
@@ -318,6 +317,11 @@ unhelpful. Say so wherever the number is quoted.
 - The held-out recipes are tested on `DEV_SEEDS`. The measured ledger (`HELD_OUT_SEED`) is the
   session fixture `held_out_raw`, pinned by `HELD_OUT_LEDGER_SHA256`; `tests/test_limitations.py`
   reproduces its measurement. A test that moves those figures is a re-measurement (rule 10).
+- The realistic recipes are tested on `DEV_SEEDS` too. The two measured ledgers
+  (`REALISTIC_SEED`) are the session fixtures `realistic_raw` and `realistic_ordinary_raw`,
+  pinned by `REALISTIC_LEDGER_SHA256` and `ORDINARY_LEDGER_SHA256`;
+  `tests/test_realistic_measurement.py` reproduces the measurement and pins the README's
+  figures. A test that moves those figures is a re-measurement (rule 11).
 - No test touches the network: QuickBooks responses are replayed from `tests/fixtures/qbo/`
   (`RecordedTransport`), and a recording is made only with `pull-qbo --record` against a
   sandbox company, sanitized on the way to disk.
