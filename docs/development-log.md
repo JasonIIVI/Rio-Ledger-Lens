@@ -1853,3 +1853,18 @@ References inside the moved bullets to "this file", the module table or a rule n
   a note that the comments were corrected; CLAUDE.md's known-and-left entry goes. Comments and
   documentation only: no generated ledger, output or figure changes; version unchanged
   (1.4.0).
+- **The public docs corrected (`docs/truth-pass`, after v1.4.0)** — a review of the whole project
+  on 2026-12-23 gave `ledgerlens test` a CSV laid out as an accounting system exports one: it was
+  refused with all fourteen columns named as missing, and nowhere did the README say what the
+  columns are. "Use your own ledger" now lists each with what it holds and which tests read it, an
+  example entry, what is refused and what is not. Tests hold the table to `REQUIRED_COLUMNS`,
+  `ACCOUNT_TYPES` and `SOURCES`, load the example, and find which columns may be blank from the
+  loader itself. Writing it found that `source` and `account_type` are compared exactly and never
+  checked: on the default ledger with its sources in lower case JET-05 and JET-12 raise nothing,
+  and with `Revenue` written `Income` JET-05 raises nothing, in both cases with no message. That
+  is documented and pinned by a test here, not changed: it is the importer's to settle. Also
+  corrected: the README still called the held-out measurement "the explicit goal of the next
+  milestone" beside the section that reports it (made in v1.1.0); its introduction to the
+  narrative layer was not about what the layer does; and `schema.py`'s docstring said
+  a CSV "only has to be mapped once, in the ingest layer", where nothing maps one. No
+  detection code, output or figure changes; version unchanged (1.4.0).

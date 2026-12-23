@@ -14,6 +14,12 @@ them together with the caveat they need.
 
 ## [Unreleased]
 
+### Added
+- The README lists the fourteen columns a ledger of your own needs, with an example entry, what
+  is refused, and what is not checked: `source` and `account_type` are matched exactly, so a
+  ledger that spells `Manual` or `Revenue` another way loads, and JET-05 (with JET-12, for
+  `Manual`) then finds nothing.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added

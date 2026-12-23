@@ -44,7 +44,7 @@ itself made no API call.
 
 On the default synthetic ledger (5,085 entries), the rule tier's precision is 0.843 and its recall 0.974. Those figures are partly circular: eight of the eleven archetypes are injected by the definition the test looks for, and the other three are not measurements of detection either. On a held-out ledger of archetypes no rule describes, generated once after the code was frozen, the model's budget (its top 2% by rank) holds 6 of the 43 held-out entries against 0.86 by chance, all six of them token amounts. [The full results and the caveat](#results-and-the-caveat-that-matters-more-than-the-results).
 
-**Contents:** [What this is](#what-this-is) · [Quickstart](#quickstart) · [The tests](#the-tests) · [Results, and the caveat that matters more than the results](#results-and-the-caveat-that-matters-more-than-the-results) · [The second tier, and what it is actually worth](#the-second-tier-and-what-it-is-actually-worth) · [The narrative layer and the human loop](#the-narrative-layer-and-the-human-loop) · [Pull a QuickBooks Online sandbox company](#pull-a-quickbooks-online-sandbox-company) · [Set a company's controls](#set-a-companys-controls) · [Select a sample](#select-a-sample) · [One page, and a weekly run](#one-page-and-a-weekly-run) · [Ask the ledger from Claude Desktop](#ask-the-ledger-from-claude-desktop) · [Design decisions](#design-decisions) · [Roadmap](#roadmap) · [Limitations](#limitations) · [Development](#development) · [License](#license)
+**Contents:** [What this is](#what-this-is) · [Quickstart](#quickstart) · [The tests](#the-tests) · [Results, and the caveat that matters more than the results](#results-and-the-caveat-that-matters-more-than-the-results) · [The second tier, and what it is actually worth](#the-second-tier-and-what-it-is-actually-worth) · [The narrative layer and the human loop](#the-narrative-layer-and-the-human-loop) · [Use your own ledger](#use-your-own-ledger) · [Pull a QuickBooks Online sandbox company](#pull-a-quickbooks-online-sandbox-company) · [Set a company's controls](#set-a-companys-controls) · [Select a sample](#select-a-sample) · [One page, and a weekly run](#one-page-and-a-weekly-run) · [Ask the ledger from Claude Desktop](#ask-the-ledger-from-claude-desktop) · [Design decisions](#design-decisions) · [Roadmap](#roadmap) · [Limitations](#limitations) · [Development](#development) · [License](#license)
 
 ---
 
@@ -95,6 +95,9 @@ cp .env.example .env                                          # add ANTHROPIC_AP
 pip install -e ".[llm]" && ledgerlens narrate data/ledger.csv # Claude-written reviewer notes
 ledgerlens eval-narratives data/ledger.csv                    # grade them (docs/narrative-eval.md)
 ```
+
+To run the tests on a ledger of your own, its CSV needs the columns listed under
+[Use your own ledger](#use-your-own-ledger).
 
 `ledgerlens generate --realistic` writes a third kind of ledger, `realistic-ledger.csv`, with
 `realistic-labels.csv` and `realistic-activity.csv`. It is the ordinary ledger for the seed plus
@@ -244,8 +247,9 @@ The "model only" segment is essentially the base rate.
 
 The reason is the same circularity described above: these anomalies were *defined* as rule
 violations, so a model forbidden from encoding those rules has little left to find. Breaking
-that is the explicit goal of the next milestone - injecting archetypes no rule describes, and
-re-measuring both tiers against them.
+that took archetypes no rule describes, on a ledger generated once after the code was frozen.
+[The held-out ledger](#the-held-out-ledger) below is that measurement: the model's budget held 6
+of the 43 held-out entries, against 0.86 by chance, and all six were token amounts.
 
 The re-ranking above was measured on two-line ledgers. On
 [the realistic ledger](#the-realistic-ledger) the model's top 25, 50, 100 and 200 hold 0, 1, 5
@@ -431,9 +435,9 @@ As `score` prints beside them:
 
 ## The narrative layer and the human loop
 
-Week 3 added the part 2026 audit recruiters actually screen for: reading and questioning
-AI-flagged exceptions. Claude writes the note a reviewer would otherwise write before opening
-an entry, and a named reviewer records what they decided.
+A flag settles nothing until a person has read it and questioned it, and week 3 added that
+step. Claude writes the note a reviewer would otherwise write before opening an entry, and a
+named reviewer records what they decided.
 
 **What the model writes.** For each flagged entry it receives the entry's lines and every test
 that fired, with the reason, and returns strict JSON:
@@ -535,6 +539,51 @@ the bands accept two levels on 15 of 17 cases, so a narrator that always answere
 score 88% on that check, and the notes beat that by one case. And the run rows - every prompt,
 narrative and per-check result - are committed under `evals/narratives/runs/`, so anyone can
 re-grade them.
+
+## Use your own ledger
+
+A ledger is a CSV with one row per journal line and these fourteen columns, under these names.
+There is no column mapping yet, so an accounting system's export has to be renamed and reshaped
+into them first. A missing column is refused by name, and other columns are left alone.
+
+| Column | What it holds | Which tests read it |
+|---|---|---|
+| `entry_id` | The journal entry's own id, repeated on each of its lines | All of them: lines with one id are one entry |
+| `line_no` | The line's number within the entry, a whole number | The lowest-numbered line gives the entry its description, source, user and dates |
+| `posting_date` | The date the entry hits the books | JET-05, JET-07, JET-09 |
+| `entered_at` | The date and time it was keyed, with no time zone | JET-02, JET-03 and JET-04 decide on nothing else |
+| `fiscal_year` | The company's fiscal year, a whole number | None: materiality, sampling and the MCP server's filters do |
+| `period` | The period, 1 to 12, a whole number | None: the MCP server's filters do. JET-05 takes a period to close at month end |
+| `account_code` | The account's code, read as text, so `0100` keeps its zero | JET-07, JET-08, JET-09, JET-11 |
+| `account_name` | The account's name; may be blank | None: reasons quote it |
+| `account_type` | `Asset`, `Liability`, `Equity`, `Revenue` or `Expense` | JET-05 looks for `Revenue` |
+| `description` | The line's description; may be blank | JET-07 compares it |
+| `debit` | The amount debited, or blank for none | Every test of an amount or an account pair |
+| `credit` | The amount credited, or blank for none | Every test of an amount or an account pair |
+| `source` | `Manual`, `AP`, `AR`, `Payroll`, `Bank` or `System` | JET-05 and JET-12 look for `Manual` |
+| `created_by` | The user who keyed the entry | JET-12, against the approver list |
+
+The model tier's features read most of these columns as well. One balanced entry:
+
+```csv
+entry_id,line_no,posting_date,entered_at,fiscal_year,period,account_code,account_name,account_type,description,debit,credit,source,created_by
+JE-1001,1,2026-03-31,2026-03-31 16:42:00,2026,3,6100,Rent Expense,Expense,March rent,2450.00,,AP,jlee
+JE-1001,2,2026-03-31,2026-03-31 16:42:00,2026,3,1000,Cash - Operating,Asset,March rent,,2450.00,AP,jlee
+```
+
+- **A cell no test can read is refused**, with its column, how many rows and the first of them: a
+  blank where one is not allowed, an amount written `1,234.00`, a time with a zone, a date in
+  another format from the rest of its column. `YYYY-MM-DD` is the safe way to write a date.
+- **`source` and `account_type` are matched exactly, and their spelling is not checked.** A
+  ledger that says `manual` or `Income` loads without a word, and JET-05 then finds nothing
+  (nor does JET-12, for `manual`). Use the values above as they are written.
+- **Do not fill in what the export does not have and then trust the result.** With an invented
+  `entered_at`, JET-02 to JET-04 test the invention, and with one `created_by` for everyone
+  JET-12 passes or flags every manual entry alike.
+- **State the company's controls**, or JET-06 and JET-12 test it against the synthetic
+  company's: see [Set a company's controls](#set-a-companys-controls).
+- **Real books stay out of git.** Keep them outside the checkout or under `data/`, whose CSVs
+  git ignores.
 
 ## Pull a QuickBooks Online sandbox company
 
@@ -895,7 +944,8 @@ flowchart LR
 - [x] **Week 7** — a separate realistic ledger of multi-line activity (`generate --realistic`),
       entries of more than two lines read by their account pairs, and the realistic ledger
       measured once after the code was frozen, as registered beforehand (v1.4.0)
-- [ ] **Next** — packaging under a new distribution name
+- [ ] **Next** — loading a ledger as an accounting system exports it, then packaging under a new
+      distribution name, with a hosted demo on synthetic data
 
 What each release changed, the fixes of v1.2.1 and v1.2.2 included, is summarised in
 [CHANGELOG.md](CHANGELOG.md), which links to every release's full notes.

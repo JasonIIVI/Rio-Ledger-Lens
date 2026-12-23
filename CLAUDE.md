@@ -64,6 +64,9 @@ there.
   `HELD_OUT_SEED` they no longer say the tests fail if anything generates with the seed, which
   stopped being so when each measurement removed its guard; they say what the tests do since.
   Comments only.
+- The public docs corrected (`docs/truth-pass`): the README lists the ledger's fourteen columns
+  under "Use your own ledger", pinned to `REQUIRED_COLUMNS` by tests, and no longer calls the
+  held-out measurement a coming milestone. Documentation, a docstring and tests only.
 
 **Decided by the maintainer, still in force:**
 
@@ -77,14 +80,18 @@ there.
   well clear, never lowered to get a change through (2026-11-24).
 - A deprecation warning from any library, laid at a `ledgerlens` line in `prepare`,
   `load_labels` or `build_features`, fails CI (the trade-off chosen in #21).
-- The PyPI name `ledgerlens` is taken (2026-11-10); the distribution name is the
-  maintainer's to choose.
+- The distribution name is `rio-ledger-lens` (2026-12-23); the command and the import stay
+  `ledgerlens`, a name another project's package holds on PyPI (2026-11-10).
+- A hosted demo runs on synthetic data only and holds no API key (2026-12-23).
 - A workpaper text over a cell's limit is cut with its length, not left to be cut silently
   (chosen while planning #34).
 - `benford --by` on a column the ledger lacks is one `error:` line (2026-11-24).
 - Dropping Python 3.9 (CI's 3.9 jobs run on `ubuntu-24.04`) is the maintainer's call.
 
-**Known and left as they are:** the narration system prompt still says "distinct tests"
+**Known and left as they are:** `source` and `account_type` are matched exactly and nothing checks
+their spelling, so a ledger that says `manual` or `Income` loads and JET-05 (and JET-12, for
+`manual`) finds nothing, without a word (the README says so; the importer is to settle it); the
+narration system prompt still says "distinct tests"
 (changing it would date the published eval silently); notes stored before #25 hold the
 requested model; the CLI's own reads after its open (`narrate`, `report --db`,
 `summary --db`) are still a traceback if the file fails in between; one test runs in no CI
@@ -92,17 +99,18 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`); JET-
 fingerprints an entry by its whole set of accounts as one string (`jets._entry_pairs`), by
 design: a re-posted entry repeats every account, so it is not read by pairs.
 
-- **Next** — in the order the maintainer set on 2026-11-16, week 7 being done (the realistic
-  ledger, its multi-line reading, and its measurement, made once on 2026-12-02 and published
-  in v1.4.0): publishing, under another distribution name (on PyPI, `ledgerlens` has been
-  another project's package since 2026-11-10). Open beyond that, unchanged:
+- **Next** — in the order the maintainer approved on 2026-12-23: the agent verification skill
+  (#55) repaired and merged; a ledger loaded as an accounting system exports it (a mapping onto
+  the columns, and a test that cannot run on what the export lacks reported as not run); then
+  packaging as `rio-ledger-lens` with the dashboard inside the package, and the hosted demo; then
+  the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
   the workpaper and the MCP entry rows (the explain tool returns both); the prompt a note
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1580 tests on 3.9 (1 skipped) / 1600 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1584 tests on 3.9 (1 skipped) / 1604 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
