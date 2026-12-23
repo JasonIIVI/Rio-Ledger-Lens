@@ -14,7 +14,7 @@ A green import, a passing unit test, or a sentence that says the page works is n
 
 The shape follows the pstack verification skill: Launch, Doctor, Drive, Evidence, Cleanup. The feature map under `features/` is the list of user-facing flows. `prove` runs the core one (record an escalate decision on the synthetic ledger) plus the three other dashboard tabs and `ledgerlens test` on that same ledger. When a change touches a flow `prove` does not drive, run that flow's file too. Do not mark a skipped flow as covered by a different one.
 
-The product under test is the installed package and `app.py`. This skill does not change detection, the dashboard, or the CLI. It never generates the held-out seed or `REALISTIC_SEED`, never writes into the checkout's `data/`, and never invents an API key or a QuickBooks credential.
+The script runs on macOS and Linux. The product under test is this checkout's package and `app.py`. An editable install made from another checkout would be the wrong code: doctor names the file `ledgerlens` is imported from, and fails when it is not under this checkout's `src/`. In a worktree that shares a virtualenv, set `PYTHONPATH` to the worktree's `src` (the full path). This skill does not change detection, the dashboard, or the CLI. It never generates the held-out seed or `REALISTIC_SEED`, never writes into the checkout's `data/`, and never invents an API key or a QuickBooks credential.
 
 ## Launch
 
@@ -23,11 +23,10 @@ From the repository root, with Python 3.9 or newer:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev,app]"
-pip install playwright
+pip install -e ".[dev,app,verify]"
 ```
 
-If `python3 -m venv` fails because `ensurepip` is missing, install the distro `python3-venv` package and run the venv command again. The helper opens Google Chrome when `google-chrome` is on `PATH`. Otherwise install Playwright's browser once:
+If `python3 -m venv` fails because `ensurepip` is missing, install the distro `python3-venv` package and run the venv command again. The helper opens Google Chrome when it is installed. Otherwise install Playwright's browser once:
 
 ```bash
 python -m playwright install chromium
@@ -39,13 +38,13 @@ Start a disposable instance. This generates the ordinary synthetic ledger (the g
 .venv/bin/python .cursor/skills/verify-before-done/scripts/verify.py launch
 ```
 
-One instance owns `/tmp/ledgerlens-verify`. A second run sets `LEDGERLENS_VERIFY_HOME` to another directory outside the checkout. `LEDGERLENS_VERIFY_EVIDENCE` overrides the proof directory. Leave both unset for `prove`.
+One instance owns `/tmp/ledgerlens-verify`. A second run sets `LEDGERLENS_VERIFY_HOME` to a new or empty directory outside the checkout: launch refuses a directory that holds anything, your home directory, the checkout, and any directory that holds one of those. `LEDGERLENS_VERIFY_EVIDENCE` overrides the proof directory, which must be new or empty too, so an earlier run's file cannot pass for this run's proof. Leave both unset for `prove`.
 
 Narration (`ledgerlens narrate`, the dashboard's Write narrative button) needs `ANTHROPIC_API_KEY` in the checkout's `.env` or the environment. A QuickBooks pull needs `QBO_CLIENT_ID` and `QBO_CLIENT_SECRET` plus a sandbox token. This skill does not create those, does not copy `.env.example` into `.env`, and does not call either flow. A missing key is the expected state for `prove`. If a key is already in the environment, the narrative button may be enabled; still do not click it unless the task is narration and the operator already provided a real key.
 
 ## Doctor
 
-Read-only. Run it before driving whenever the page looks wrong. It checks that the recorded pid is alive, that it is Streamlit running `app.py` with the disposable home as its working directory, that the port is bound to `127.0.0.1`, that health returns ok, that the ledger and labels are `ledger.csv` and `labels.csv` inside that home, and that no QuickBooks identity sidecar and no controls file sit beside the ledger. It reports whether `ANTHROPIC_API_KEY` is set or unset, and does not print the value.
+Read-only. Run it before driving whenever the page looks wrong. It checks that the recorded pid is alive, that it is Streamlit running `app.py` with the disposable home as its working directory, that the port is bound to `127.0.0.1` and no other address, that `ledgerlens` is imported from this checkout, that health returns ok, that the ledger and labels are `ledger.csv` and `labels.csv` inside that home, and that no QuickBooks identity sidecar and no controls file sit beside the ledger. It reports whether `ANTHROPIC_API_KEY` is set or unset, and does not print the value.
 
 ```bash
 .venv/bin/python .cursor/skills/verify-before-done/scripts/verify.py doctor
@@ -78,16 +77,16 @@ Recipes, preconditions and gotchas are in `features/`. Read `features/README.md`
 `prove` writes a new directory:
 
 ```text
-/opt/cursor/artifacts/verify-before-done/<YYYYMMDDTHHMMSSZ>/
+~/.cache/ledgerlens-verify/<YYYYMMDDTHHMMSSZ>/
 ```
 
-`/opt/cursor/artifacts/verify-before-done/LATEST.txt` holds that path. The directory is outside the checkout and outside the home cleanup deletes.
+`$XDG_CACHE_HOME` replaces `~/.cache` when it is set. On a machine with `/opt/cursor/artifacts` (a Cursor cloud agent), the directory is `/opt/cursor/artifacts/verify-before-done/<YYYYMMDDTHHMMSSZ>/` instead. `LATEST.txt` beside the run directories holds the latest path. The directory is outside the checkout and outside the home cleanup deletes.
 
 | File | What it proves |
 |---|---|
 | `generate.log` | `ledgerlens generate` exit code and the ordinary `ledger.csv` path |
 | `streamlit.log` | server log |
-| `doctor.txt` | pid, loopback bind, versions, key set or unset |
+| `doctor.txt` | pid, loopback bind, versions, the package file under test, key set or unset |
 | `test.log` | `ledgerlens test --labels`, including the detection caveat |
 | `review-opened.png` | queue open on the first entry, reason and lines visible |
 | `review-decision-filled.png` | Escalate selected and the note filled, before submit |
@@ -107,9 +106,9 @@ Proof standards:
 - The journal-line grid and the history grid are canvases. Their cell text may be missing from the accessibility snapshot. The screenshots, `flag-reasons.txt` (the reasons are markdown, so they are in the DOM), `entry-lines.txt` and `decision-row.txt` are the record of those values.
 - `ledgerlens test` prints the detection caveat because the labels were passed. A number from that log is not a new measurement. Quote it only with the caveat that is in the same log.
 - Mocks are not used. The model fit and the tests run on the generated ledger. The narrative API is not called, which is observable: `narrative_id` is empty and the button was not clicked. `decision-row.txt` records whether the button was enabled.
-- On v1.3.0 the default generator writes 5,085 entries. `prove` records a `NOTE` when the count differs and still passes the rest. Report `PASS+NOTES` when that line is present. Do not call it a clean pass.
+- The default generator writes 5,085 entries. `prove` records a `NOTE` when the count differs and still passes the rest. Report `PASS+NOTES` when that line is present. Do not call it a clean pass.
 
-Open the three `review-*.png` files and the tab screenshots before reporting done. A Streamlit exception, a blank grid, or a history that does not show the escalate row means the run failed even if a later file exists.
+Each screenshot waits until every table on the open tab has painted, the Benford chart is there, and two pictures in a row are identical. A page that never gets there fails the run. That is still not a reading of the page. Open the three `review-*.png` files and the tab screenshots before reporting done. A Streamlit exception, a blank grid, or a history that does not show the escalate row means the run failed even if a later file exists.
 
 ## Cleanup
 
@@ -119,7 +118,7 @@ Stop only the server this launch started, then delete the disposable home (ledge
 .venv/bin/python .cursor/skills/verify-before-done/scripts/verify.py cleanup
 ```
 
-The command checks `/proc/<pid>/cwd` and the command line before signalling the process group. Proof files are not in that tree. After cleanup, the evidence directory must still contain every file in the table above. A cleanup that deletes them is a failure.
+The command signals the recorded pid only when its command line is the dashboard's and its working directory is the disposable home (read from `/proc` on Linux, with `ps` and `lsof` on macOS). When the system will not say, it stops nothing and deletes nothing. It deletes only a directory holding the marker file launch wrote, `.ledgerlens-verify`. Proof files are not in that tree. After cleanup, the evidence directory must still contain every file in the table above. A cleanup that deletes them is a failure.
 
 ## The run that has to pass
 

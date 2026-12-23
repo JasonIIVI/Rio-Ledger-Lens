@@ -4,9 +4,11 @@
 The dashboard's default paths are relative (``data/ledger.csv``). This script
 starts Streamlit with its working directory set to a disposable home, so those
 defaults are a synthetic ledger generated here and never a file in the git
-checkout. Cleanup deletes that home. Proof is written under the evidence
-directory, which is outside the home and outside the checkout, so cleanup
-cannot eat it.
+checkout. Launch marks that home as its own, and cleanup deletes only a folder
+with the mark. Proof is written under the evidence directory, which is outside
+the home and outside the checkout, so cleanup cannot eat it.
+
+Runs on macOS and Linux.
 
 Rules 10 and 11: this script never passes ``--held-out``, ``--realistic`` or
 ``--seed``. The ordinary generator default is the only ledger it builds.
@@ -25,6 +27,8 @@ import csv
 import json
 import os
 import re
+import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -37,6 +41,12 @@ from pathlib import Path
 REVIEWER = "verify.reviewer"
 NOTE = "Synthetic ledger only. Escalate for the verification run."
 ENTRY_ID = re.compile(r"JE-\d{4}-\d{6}")
+DEFAULT_ENTRIES = "5,085"
+# Launch writes this file into the home it makes, and cleanup deletes no folder without it.
+MARKER = ".ledgerlens-verify"
+MARKER_TEXT = "Made by verify.py launch. verify.py cleanup deletes this folder.\n"
+CURSOR_ARTIFACTS = Path("/opt/cursor/artifacts")
+LOOPBACK = {"127.0.0.1", "[::1]"}
 # What a passing prove leaves behind. checklist.txt is added after this list is checked.
 PROOF = (
     "generate.log",
@@ -61,6 +71,24 @@ TABS = {
 }
 
 
+# True once every table on the open tab has painted cells and, where one is due, the chart
+# is there. A table is a canvas: it is in the page, empty, before anything is drawn on it.
+DRAWN = """(chart) => {
+  const shown = (e) => e.getBoundingClientRect().width > 50 && e.getBoundingClientRect().height > 20;
+  const inked = (canvas) => {
+    if (!shown(canvas) || !canvas.width || !canvas.height) return false;
+    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 4; i < pixels.length; i += 4)
+      if (pixels[i] !== pixels[0] || pixels[i + 1] !== pixels[1] || pixels[i + 2] !== pixels[2]) return true;
+    return false;
+  };
+  const tables = [...document.querySelectorAll('[data-testid="stDataFrame"]')].filter((e) => e.checkVisibility());
+  const charts = [...document.querySelectorAll('[data-testid="stVegaLiteChart"] :is(svg, canvas)')];
+  return tables.every((e) => { const c = e.querySelector("canvas"); return c !== null && inked(c); })
+    && (!chart || charts.some(shown));
+}"""
+
+
 class VerifyError(Exception):
     """A check the skill promised did not hold. The message is the whole reason."""
 
@@ -72,15 +100,21 @@ def repo_root() -> Path:
 
 def home_dir() -> Path:
     raw = os.environ.get("LEDGERLENS_VERIFY_HOME", "/tmp/ledgerlens-verify")
-    return Path(raw).expanduser()
+    return Path(raw).expanduser().absolute()
+
+
+def evidence_root() -> Path:
+    if CURSOR_ARTIFACTS.is_dir():
+        return CURSOR_ARTIFACTS / "verify-before-done"
+    cache = os.environ.get("XDG_CACHE_HOME") or "~/.cache"
+    return Path(cache).expanduser() / "ledgerlens-verify"
 
 
 def evidence_dir() -> Path:
     raw = os.environ.get("LEDGERLENS_VERIFY_EVIDENCE")
     if raw:
-        return Path(raw).expanduser()
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return Path("/opt/cursor/artifacts/verify-before-done") / stamp
+        return Path(raw).expanduser().absolute()
+    return evidence_root() / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
 def state_path() -> Path:
@@ -91,13 +125,18 @@ def load_state() -> dict:
     path = state_path()
     if not path.is_file():
         raise VerifyError(f"no verification instance at {path}. Run launch first.")
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise VerifyError(f"{path} cannot be read: {exc}") from None
 
 
 def save_state(state: dict) -> None:
+    # Replaced whole, so an interrupted launch leaves no half-written record of its server.
     path = state_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    partial = path.with_name(path.name + ".partial")
+    partial.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    os.replace(partial, path)
 
 
 def inside(child: Path, parent: Path) -> bool:
@@ -108,18 +147,73 @@ def inside(child: Path, parent: Path) -> bool:
     return True
 
 
-def refuse_checkout_paths(home: Path, evidence: Path, repo: Path) -> None:
+def protected(folder: Path, repo: Path) -> str:
+    """Why this folder is never the disposable home, or an empty string."""
+    folder = folder.resolve()
+    if folder == Path(folder.anchor):
+        return "it is the root folder"
+    if inside(Path.home(), folder):
+        return "it is your home folder or holds it"
+    if inside(folder, repo) or inside(repo, folder):
+        return f"it must sit outside the checkout {repo} and not hold it"
+    return ""
+
+
+def refuse_home(home: Path, repo: Path) -> None:
+    if home.is_symlink():
+        raise VerifyError(f"refusing {home}: it is a link")
+    why = protected(home, repo)
+    if why:
+        raise VerifyError(f"refusing {home}: {why}")
+
+
+def made_here(home: Path) -> bool:
+    try:
+        return (home / MARKER).read_text(encoding="utf-8") == MARKER_TEXT
+    except (OSError, ValueError):
+        return False
+
+
+def claim_home(home: Path, repo: Path) -> None:
+    """Make the disposable home, or take an empty folder, and mark it as this script's."""
+    refuse_home(home, repo)
+    if made_here(home):
+        raise VerifyError(f"{home} already holds a verification run. Run cleanup before launch.")
+    if home.exists() and (not home.is_dir() or any(home.iterdir())):
+        raise VerifyError(f"{home} holds something this script did not make; not using it")
+    home.mkdir(parents=True, exist_ok=True)
+    (home / MARKER).write_text(MARKER_TEXT, encoding="utf-8")
+
+
+def check_removable(home: Path, repo: Path) -> None:
+    refuse_home(home, repo)
+    if not made_here(home):
+        raise VerifyError(f"{home} is a folder this script did not make; not deleting it")
+
+
+def remove_home(home: Path, repo: Path) -> None:
+    check_removable(home, repo)
+    # The marker goes last, so a deletion that stops half way can be run again.
+    for child in list(home.iterdir()):
+        if child.name == MARKER:
+            continue
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    (home / MARKER).unlink()
+    home.rmdir()
+
+
+def refuse_paths(home: Path, evidence: Path, repo: Path) -> None:
     # A run that writes the ledger, the review database or the screenshots into
     # the checkout would put synthetic books where a commit could pick them up.
-    if inside(home, repo) or inside(repo, home):
-        raise VerifyError(
-            f"verification home {home} must sit outside the checkout {repo}"
-        )
+    refuse_home(home, repo)
     if inside(evidence, repo):
         raise VerifyError(
             f"evidence directory {evidence} must sit outside the checkout {repo}"
         )
-    if inside(evidence, home) or evidence.resolve() == home.resolve():
+    if inside(evidence, home):
         raise VerifyError(
             f"evidence directory {evidence} is inside the home cleanup deletes"
         )
@@ -133,30 +227,90 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
-def cmdline(pid: int) -> str:
-    try:
-        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
-    except OSError:
+def tool_output(name: str, *args: str) -> str:
+    """What ps or lsof prints, or an empty string when it is missing or finds nothing."""
+    # macOS keeps lsof in /usr/sbin, which a trimmed PATH can leave out.
+    tool = shutil.which(name) or shutil.which(name, path="/usr/sbin:/usr/bin:/bin")
+    if tool is None:
         return ""
-    return raw.replace(b"\x00", b" ").decode(errors="replace")
+    done = subprocess.run([tool, *args], check=False, capture_output=True, text=True, errors="replace")
+    return done.stdout
 
 
-def our_server(pid: int, home: Path | None = None) -> bool:
-    """The process is the Streamlit this home started, not any other dashboard.
+def cmdline(pid: int) -> str:
+    if Path("/proc/self").exists():
+        try:
+            raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+        except OSError:
+            return ""
+        return raw.replace(b"\x00", b" ").decode(errors="replace").strip()
+    return tool_output("ps", "-ww", "-p", str(pid), "-o", "command=").strip()
+
+
+def process_cwd(pid: int) -> Path | None:
+    if Path("/proc/self").exists():
+        try:
+            return Path(os.readlink(f"/proc/{pid}/cwd"))
+        except OSError:
+            return None
+    for line in tool_output("lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn").splitlines():
+        if line.startswith("n/"):
+            return Path(line[1:])
+    return None
+
+
+def server_state(pid: int, home: Path) -> str:
+    """"ours" for the Streamlit this home started, "gone" when that pid is no process or some
+    other one, "unknown" when this system will not say.
 
     The command line names ``streamlit`` and ``app.py`` but not the home. The
     home is the process working directory, which is what makes the dashboard's
     relative ``data/`` paths point at the disposable ledger.
     """
+    if pid <= 0 or not pid_alive(pid):
+        return "gone"
     text = cmdline(pid)
+    if not text:
+        return "unknown"
     if "streamlit" not in text or "app.py" not in text:
-        return False
-    expected = (home or home_dir()).resolve()
+        return "gone"
+    cwd = process_cwd(pid)
+    if cwd is None:
+        return "unknown"
     try:
-        cwd = Path(os.readlink(f"/proc/{pid}/cwd")).resolve()
+        return "ours" if os.path.samefile(cwd, home) else "gone"
     except OSError:
-        return False
-    return cwd == expected
+        return "unknown"
+
+
+def ended(pid: int, seconds: float) -> bool:
+    """Wait for the process to end. A child of this one is reaped, or it would look alive."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            pass
+        if not pid_alive(pid):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)
+
+
+def stop_server(pid: int) -> None:
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            # Launch gives the server its own group. Any other group holds someone else's work.
+            if os.getpgid(pid) == pid:
+                os.killpg(pid, number)
+            else:
+                os.kill(pid, number)
+        except ProcessLookupError:
+            pass
+        if ended(pid, 5):
+            return
+    raise VerifyError(f"pid {pid} did not stop")
 
 
 def free_port() -> int:
@@ -165,17 +319,42 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def bound_to_loopback(port: int) -> bool:
-    needle = f"0100007F:{port:04X}"
-    try:
-        lines = Path("/proc/net/tcp").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return False
-    for line in lines:
+def lsof_listeners(text: str, port: int) -> set[str]:
+    found = set()
+    for line in text.splitlines():
+        address, _, number = line[1:].rpartition(":")
+        if line.startswith("n") and number == str(port):
+            found.add(address)
+    return found
+
+
+def proc_listeners(text: str, port: int) -> set[str]:
+    named = {"0100007F": "127.0.0.1", "00000000000000000000000001000000": "[::1]"}
+    found = set()
+    for line in text.splitlines()[1:]:
         parts = line.split()
-        if len(parts) > 1 and parts[1].upper() == needle:
-            return True
-    return False
+        if len(parts) < 4 or parts[3] != "0A":  # 0A is LISTEN
+            continue
+        address, _, number = parts[1].upper().rpartition(":")
+        if int(number, 16) == port:
+            found.add(named.get(address, address))
+    return found
+
+
+def listeners(port: int) -> set[str]:
+    """Every address something on this machine listens at, on that port."""
+    if Path("/proc/net/tcp").exists():
+        found = set()
+        for table in (Path("/proc/net/tcp"), Path("/proc/net/tcp6")):
+            if table.exists():
+                found |= proc_listeners(table.read_text(encoding="utf-8"), port)
+        return found
+    return lsof_listeners(tool_output("lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fn"), port)
+
+
+def bound_to_loopback(port: int) -> bool:
+    found = listeners(port)
+    return bool(found) and found <= LOOPBACK
 
 
 def run_cli(args: list[str], log_name: str, cwd: Path) -> str:
@@ -225,9 +404,12 @@ def launch_browser(playwright):
     # Chrome is already on this kind of machine. Playwright's own Chromium is
     # the fallback when it is not, after `python -m playwright install chromium`.
     errors = []
+    # A Linux container often has no user namespaces and a small /dev/shm. A Mac has neither
+    # problem, so there the browser keeps its sandbox.
+    args = [] if sys.platform == "darwin" else ["--no-sandbox", "--disable-dev-shm-usage"]
     attempts = (
-        {"channel": "chrome", "headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]},
-        {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]},
+        {"channel": "chrome", "headless": True, "args": args},
+        {"headless": True, "args": args},
     )
     for kwargs in attempts:
         try:
@@ -263,7 +445,7 @@ def open_page(url: str):
 
     playwright = sync_playwright().start()
     browser = launch_browser(playwright)
-    page = browser.new_page(viewport={"width": 1440, "height": 1000})
+    page = browser.new_page(viewport={"width": 1440, "height": 2000})
     page.set_default_timeout(180_000)
     page.goto(url, wait_until="domcontentloaded", timeout=60_000)
     page.wait_for_selector('[data-testid="stApp"]', timeout=60_000)
@@ -360,9 +542,24 @@ def read_decision(db: Path) -> list[sqlite3.Row]:
         conn.close()
 
 
-def screenshot(page, evidence: Path, name: str) -> None:
+def screenshot(page, evidence: Path, name: str, chart: bool = False) -> None:
+    # The text a drive waits for is in the page before its tables are painted and while a
+    # tab's underline is still sliding. A picture taken then shows blank tables.
     path = evidence / name
-    page.screenshot(path=str(path), full_page=True)
+    try:
+        page.wait_for_function(DRAWN, arg=chart, timeout=60_000)
+    except Exception:
+        dump_failure(page, evidence)
+        raise VerifyError(f"a table or the chart was still blank when {name} was due") from None
+    before = b""
+    for _ in range(40):
+        now = page.screenshot(path=str(path), full_page=True)
+        if now == before:
+            break
+        before = now
+        page.wait_for_timeout(250)
+    else:
+        raise VerifyError(f"the page was still changing when {name} was taken")
     if not path.is_file() or path.stat().st_size < 1000:
         raise VerifyError(f"screenshot {path} is missing or empty")
 
@@ -415,12 +612,11 @@ def drive_review(state: dict) -> None:
 
         form = page.locator('[data-testid="stForm"]')
         form.get_by_text("Escalate", exact=True).click()
-        # The radio is inside the form, so the click must not have rerun the page.
-        checked = form.locator("label").filter(has_text=re.compile(r"^Escalate$")).locator("input")
-        if checked.count() and not checked.is_checked():
+        form.get_by_label("Note").fill(NOTE)
+        # The radio is inside the form, so neither the click nor the note reruns the page.
+        if not form.get_by_role("radio", name="Escalate").is_checked():
             dump_failure(page, evidence)
             raise VerifyError("Escalate is not selected")
-        form.get_by_label("Note").fill(NOTE)
         screenshot(page, evidence, "review-decision-filled.png")
         record.click()
         page.get_by_text(f"Recorded: escalate by {REVIEWER}.").wait_for(timeout=180_000)
@@ -499,7 +695,7 @@ def drive_tab(state: dict, target: str) -> None:
         if target == "benford" and "MAD" not in text:
             dump_failure(page, evidence)
             raise VerifyError("the Benford tab did not show MAD")
-        screenshot(page, evidence, filename)
+        screenshot(page, evidence, filename, chart=target == "benford")
     except VerifyError:
         raise
     except Exception as exc:
@@ -509,24 +705,42 @@ def drive_tab(state: dict, target: str) -> None:
         close_browser(playwright, browser)
 
 
-def cmd_launch() -> None:
+def prepare() -> Path:
+    """Everything that can refuse a run, before one exists for cleanup to delete."""
     repo = repo_root()
     home = home_dir()
     evidence = evidence_dir()
-    refuse_checkout_paths(home, evidence, repo)
-    evidence.mkdir(parents=True, exist_ok=True)
-    if state_path().is_file():
-        stale = json.loads(state_path().read_text(encoding="utf-8"))
-        pid = int(stale.get("pid", 0))
-        if pid and pid_alive(pid) and our_server(pid, home):
-            raise VerifyError(
-                f"a verification server is already running as pid {pid}. "
-                "Run cleanup before launch."
-            )
+    refuse_paths(home, evidence, repo)
+    if evidence.exists() and (not evidence.is_dir() or any(evidence.iterdir())):
+        raise VerifyError(
+            f"{evidence} is not empty: a file from an earlier run would pass for this run's proof"
+        )
+    claim_home(home, repo)
+    try:
+        evidence.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        remove_home(home, repo)
+        raise VerifyError(f"the evidence directory cannot be made: {exc}") from None
+    return evidence
+
+
+def cmd_launch() -> None:
+    evidence = prepare()
+    try:
+        start(evidence)
+    except BaseException as exc:
+        try:
+            cmd_cleanup()
+        except VerifyError as left:
+            raise VerifyError(f"{exc}\n{left}") from exc
+        raise
+
+
+def start(evidence: Path) -> None:
+    repo = repo_root()
+    home = home_dir()
     data = home / "data"
-    if data.exists():
-        raise VerifyError(f"{data} already exists. Run cleanup before launch.")
-    data.mkdir(parents=True)
+    data.mkdir()
     config = home / ".streamlit"
     config.mkdir()
     (config / "config.toml").write_text(
@@ -545,26 +759,26 @@ def cmd_launch() -> None:
     port = free_port()
     url = f"http://127.0.0.1:{port}"
     log_path = evidence / "streamlit.log"
-    log_handle = log_path.open("w", encoding="utf-8")
     env = os.environ.copy()
     env["STREAMLIT_BROWSER_GATHER_USAGE_STATS"] = "false"
     env["STREAMLIT_SERVER_HEADLESS"] = "true"
-    proc = subprocess.Popen(
-        [
-            sys.executable, "-m", "streamlit", "run", str(repo / "app.py"),
-            "--server.headless", "true",
-            "--server.address", "127.0.0.1",
-            "--server.port", str(port),
-            "--browser.gatherUsageStats", "false",
-            "--server.fileWatcherType", "none",
-            "--global.developmentMode", "false",
-        ],
-        cwd=str(home),
-        env=env,
-        stdout=log_handle,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
+    with log_path.open("w", encoding="utf-8") as log_handle:
+        proc = subprocess.Popen(
+            [
+                sys.executable, "-m", "streamlit", "run", str(repo / "app.py"),
+                "--server.headless", "true",
+                "--server.address", "127.0.0.1",
+                "--server.port", str(port),
+                "--browser.gatherUsageStats", "false",
+                "--server.fileWatcherType", "none",
+                "--global.developmentMode", "false",
+            ],
+            cwd=str(home),
+            env=env,
+            stdout=log_handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
     state = {
         "home": str(home),
         "repo": str(repo),
@@ -577,22 +791,18 @@ def cmd_launch() -> None:
         "evidence": str(evidence),
     }
     save_state(state)
+    wait_health(url, proc, log_path)
+    playwright, browser, page = open_page(url)
     try:
-        wait_health(url, proc, log_path)
-        playwright, browser, page = open_page(url)
-        try:
-            wait_queue(page, evidence)
-        finally:
-            close_browser(playwright, browser)
-    except Exception:
-        cmd_cleanup()
-        raise
+        wait_queue(page, evidence)
+    finally:
+        close_browser(playwright, browser)
     if not bound_to_loopback(port):
-        cmd_cleanup()
-        raise VerifyError(f"streamlit port {port} is not bound to 127.0.0.1")
-    pointer = Path("/opt/cursor/artifacts/verify-before-done/LATEST.txt")
-    pointer.parent.mkdir(parents=True, exist_ok=True)
-    pointer.write_text(str(evidence) + "\n", encoding="utf-8")
+        raise VerifyError(
+            f"streamlit port {port} is not bound to 127.0.0.1 alone: {sorted(listeners(port))}"
+        )
+    if evidence.parent == evidence_root():
+        (evidence.parent / "LATEST.txt").write_text(str(evidence) + "\n", encoding="utf-8")
     print(f"ready {url} pid {proc.pid} evidence {evidence}")
 
 
@@ -624,9 +834,20 @@ def import_versions() -> str:
         raise VerifyError(
             "ledgerlens or streamlit is not importable from this interpreter. "
             "From the repo root: python3 -m venv .venv && source .venv/bin/activate "
-            '&& pip install -e ".[dev,app]" && pip install playwright'
+            '&& pip install -e ".[dev,app,verify]"'
         ) from exc
     return f"ledgerlens {__version__}; streamlit {streamlit.__version__}; python {sys.version.split()[0]}"
+
+
+def package_file(home: Path) -> Path:
+    """The ledgerlens the server and the commands import, asked for as they are started."""
+    done = subprocess.run(
+        [sys.executable, "-c", "import ledgerlens; print(ledgerlens.__file__)"],
+        cwd=str(home), check=False, capture_output=True, text=True,
+    )
+    if done.returncode != 0:
+        raise VerifyError(f"ledgerlens does not import: {done.stderr.strip()[-500:]}")
+    return Path(done.stdout.strip())
 
 
 def cmd_doctor() -> str:
@@ -637,18 +858,13 @@ def cmd_doctor() -> str:
     pid = int(state["pid"])
     port = int(state["port"])
     problems = []
+    server = server_state(pid, home)
     if not pid_alive(pid):
         problems.append(f"pid {pid} is not running")
-    elif not our_server(pid, home):
+    elif server == "unknown":
+        problems.append(f"cannot tell whether pid {pid} is the streamlit this launch started")
+    elif server != "ours":
         problems.append(f"pid {pid} is not the streamlit this launch started: {cmdline(pid)!r}")
-    else:
-        try:
-            cwd = Path(os.readlink(f"/proc/{pid}/cwd"))
-        except OSError as exc:
-            problems.append(f"could not read the server cwd: {exc}")
-        else:
-            if cwd.resolve() != home.resolve():
-                problems.append(f"server cwd is {cwd}, not {home}")
     if not bound_to_loopback(port):
         problems.append(f"port {port} is not bound to 127.0.0.1")
     health = state["url"].rstrip("/") + "/_stcore/health"
@@ -675,7 +891,15 @@ def cmd_doctor() -> str:
     if controls.exists():
         problems.append(f"refusing a ledger with a controls file: {controls}")
     try:
-        refuse_checkout_paths(home, evidence, repo)
+        refuse_paths(home, evidence, repo)
+    except VerifyError as exc:
+        problems.append(str(exc))
+    # An editable install made from another checkout would prove that checkout's code.
+    package = "not importable"
+    try:
+        package = str(package_file(home))
+        if not inside(Path(package), repo / "src"):
+            problems.append(f"ledgerlens is imported from {package}, not from {repo / 'src'}")
     except VerifyError as exc:
         problems.append(str(exc))
     key_state = "set" if os.environ.get("ANTHROPIC_API_KEY") else "unset"
@@ -693,6 +917,7 @@ def cmd_doctor() -> str:
         f"review_db: {state['db']}",
         f"evidence: {evidence}",
         f"versions: {versions}",
+        f"package: {package}",
         f"ANTHROPIC_API_KEY: {key_state}",
         f"loopback: {bound_to_loopback(port)}",
         "problems: " + ("; ".join(problems) if problems else "none"),
@@ -732,40 +957,31 @@ def cmd_drive(target: str) -> None:
 
 
 def cmd_cleanup() -> None:
-    path = state_path()
-    if not path.is_file():
-        home = home_dir()
-        if home.exists() and not inside(home, repo_root()):
-            subprocess.run(["rm", "-rf", str(home)], check=False)
+    home = home_dir()
+    if not home.exists() and not home.is_symlink():
         print("nothing to stop")
         return
-    state = json.loads(path.read_text(encoding="utf-8"))
-    pid = int(state.get("pid", 0))
-    evidence = state.get("evidence", "")
-    if pid and pid_alive(pid):
-        if not our_server(pid, Path(state["home"])):
+    # Before the record in it is believed: it names a process to stop.
+    check_removable(home, repo_root())
+    evidence = ""
+    if state_path().is_file():
+        state = load_state()
+        if Path(state["home"]).resolve() != home.resolve():
+            raise VerifyError(f"{state_path()} names another folder, {state['home']}; stopping there")
+        pid = int(state.get("pid", 0))
+        evidence = state.get("evidence", "")
+        server = server_state(pid, home)
+        if server == "unknown":
             raise VerifyError(
-                f"pid {pid} is alive but it is not the server this launch started; not killing it"
+                f"cannot tell whether pid {pid} is the server this launch started; "
+                f"not stopping it, and {home} is left in place"
             )
-        try:
-            os.killpg(os.getpgid(pid), 15)
-        except OSError:
-            os.kill(pid, 15)
-        for _ in range(50):
-            if not pid_alive(pid):
-                break
-            time.sleep(0.1)
-        if pid_alive(pid):
-            try:
-                os.killpg(os.getpgid(pid), 9)
-            except OSError:
-                os.kill(pid, 9)
-    home = Path(state["home"])
-    if home.exists() and not inside(home, Path(state["repo"])):
-        subprocess.run(["rm", "-rf", str(home)], check=False)
+        if server == "ours":
+            stop_server(pid)
+    remove_home(home, repo_root())
     if evidence and not Path(evidence).is_dir():
-        raise VerifyError(f"cleanup removed the evidence directory {evidence}")
-    print(f"stopped; evidence kept at {evidence}")
+        raise VerifyError(f"the evidence directory {evidence} is gone")
+    print(f"stopped; evidence kept at {evidence}" if evidence else f"deleted {home}")
 
 
 def evidence_missing(evidence: Path) -> list[str]:
@@ -781,12 +997,16 @@ def cmd_prove() -> None:
     repo = repo_root()
     data = repo / "data"
     before = sorted(p.name for p in data.iterdir()) if data.is_dir() else None
-    evidence = evidence_dir()
-    os.environ["LEDGERLENS_VERIFY_EVIDENCE"] = str(evidence)
+    try:
+        evidence = prepare()
+    except VerifyError as exc:
+        # Nothing was made, so there is nothing to clean up: what is there is not this run's.
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from None
     notes = []
     failure = ""
     try:
-        cmd_launch()
+        start(evidence)
         try:
             report = cmd_doctor()
         except VerifyError as exc:
@@ -801,9 +1021,9 @@ def cmd_prove() -> None:
         generate = (evidence / "generate.log").read_text(encoding="utf-8")
         match = re.search(r"Wrote [0-9,]+ lines / ([0-9,]+) entries", generate)
         count = match.group(1) if match else "unknown"
-        if count != "5,085":
+        if count != DEFAULT_ENTRIES:
             notes.append(
-                f"the default ledger at v1.3.0 has 5,085 entries; this run generated {count}"
+                f"the default ledger has {DEFAULT_ENTRIES} entries; this run generated {count}"
             )
     except VerifyError as exc:
         failure = str(exc)
@@ -821,7 +1041,7 @@ def cmd_prove() -> None:
         failure = (failure + "\n" if failure else "") + (
             f"the checkout data directory changed: before={before} after={after}"
         )
-    missing = evidence_missing(evidence) if evidence.is_dir() else list(PROOF)
+    missing = evidence_missing(evidence)
     if missing:
         failure = (failure + "\n" if failure else "") + "missing proof: " + ", ".join(missing)
     if failure:
@@ -842,8 +1062,8 @@ def cmd_prove() -> None:
         size = path.stat().st_size if path.is_file() else 0
         lines.append(f"file: {name} bytes={size}")
     text = "\n".join(lines) + "\n"
-    if evidence.is_dir():
-        (evidence / "checklist.txt").write_text(text, encoding="utf-8")
+    evidence.mkdir(parents=True, exist_ok=True)
+    (evidence / "checklist.txt").write_text(text, encoding="utf-8")
     print(text, end="")
     if verdict == "FAIL":
         raise SystemExit(1)

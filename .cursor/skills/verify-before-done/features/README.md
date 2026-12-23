@@ -4,7 +4,7 @@ This directory is the maintained source for verifying LedgerLens as a reviewer w
 
 ## Baseline preconditions
 
-- The helper is `.cursor/skills/verify-before-done/scripts/verify.py`, run with the repo `.venv` after `pip install -e ".[dev,app]"` and `pip install playwright`.
+- The helper is `.cursor/skills/verify-before-done/scripts/verify.py`, run with the repo `.venv` after `pip install -e ".[dev,app,verify]"`.
 - `verify.py launch` has exited 0. The server is the one `verify.py doctor` describes.
 - The ledger is the ordinary synthetic ledger that launch generated in the disposable home. It is not a QuickBooks pull, and it was not built with `--held-out`, `--realistic` or `--seed`.
 - The review database starts empty. `prove` uses a new home, so that is true. Do not point the dashboard at a database that already has decisions.

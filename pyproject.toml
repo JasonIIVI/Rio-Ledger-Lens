@@ -30,6 +30,9 @@ dev = ["pytest>=7.0", "pytest-cov>=4.0", "ruff>=0.4", "mypy>=1.19"]
 # 1.49: st.dataframe takes width="stretch", which app.py gives it.
 app = ["streamlit>=1.49"]
 llm = ["anthropic>=0.125"]
+# The browser driver of the verification skill (.cursor/skills/verify-before-done). No test
+# and no part of the package needs it. 1.49: the script saves an aria_snapshot of the page.
+verify = ["playwright>=1.49"]
 # The MCP SDK needs 3.10+; the marker keeps 3.9 installs working.
 mcp = ["mcp>=2,<3; python_version >= '3.10'"]
 
