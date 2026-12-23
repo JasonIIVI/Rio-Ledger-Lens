@@ -1868,3 +1868,36 @@ References inside the moved bullets to "this file", the module table or a rule n
   narrative layer was not about what the layer does; and `schema.py`'s docstring said
   a CSV "only has to be mapped once, in the ingest layer", where nothing maps one. No
   detection code, output or figure changes; version unchanged (1.4.0).
+- **Verify before done** (#55, `.cursor/skills/verify-before-done/`, no product change) — a
+  coding agent cannot call a change done from a unit test or a description of the page.
+  The skill's `scripts/verify.py prove` generates the ordinary synthetic ledger (default
+  seed, no `--held-out`, no `--realistic`, no `--seed`) into a home outside the checkout,
+  starts Streamlit there so the sidebar defaults are that ledger, and drives the review
+  loop in headless Chrome: the entry the queue opens, the flag reason, Escalate under
+  `verify.reviewer`, the append-only history, and a read-only read of the one `decisions`
+  row. It also saves `ledgerlens test --labels` and screenshots of the tier, Benford and
+  detection-quality tabs. Write narrative and QuickBooks are not driven: both need a
+  credential, and none is invented.
+  The first draft was written and run on Linux, and its review before the merge found what
+  follows, each fixed and, but for the screenshots, held by `tests/test_verify_skill.py`, which
+  opens no browser and starts no dashboard. Cleanup with no run recorded ran `rm -rf` on
+  whatever `LEDGERLENS_VERIFY_HOME` named, a home folder included, checking only that it was
+  outside the checkout: launch now takes a new or an empty folder and marks it, and
+  cleanup deletes only a marked one, never the home folder, the root, a link, the checkout or a
+  folder that holds one of them. On macOS it could not recognise its own server, because it read
+  `/proc`, so it left the dashboard running: `ps` and `lsof` answer there, and when the
+  system will not say whose process it is, nothing is stopped and nothing deleted. A `prove`
+  refused because another run was live went on to clean that run up. An evidence folder
+  with an earlier run's files could supply this run's proof, so it must be empty. Nothing said
+  which checkout's `ledgerlens` was under test, so in a worktree a shared virtualenv's editable
+  install could have proved other code: doctor names the file and fails on one outside
+  this checkout. The first run on macOS passed with blank tables, no Benford chart and
+  no choice visible in the form, since each picture was taken before the page had drawn:
+  a screenshot now waits for every table on the tab to be painted, for the chart, and for
+  two identical pictures in a row, in a window tall enough for the entry, its reasons and the form.
+  Proof goes to `~/.cache/ledgerlens-verify` (a Cursor agent's artifacts folder where there is
+  one), and Playwright is the `verify` extra. The dashboard, the CLI and detection are
+  untouched. The pictures show one thing to fix apart from this: the Benford tab's chart
+  stacks the expected share on the observed one, so the two cannot be compared by eye.
+  The reworked `prove` was run on macOS; on Linux only its tests have run, in CI. Version
+  unchanged (1.4.0).

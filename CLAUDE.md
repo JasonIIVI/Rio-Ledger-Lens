@@ -13,7 +13,7 @@ Audit analytics over general ledger data. Read this before changing anything.
 | Working folder | `~/Library/Mobile Documents/com~apple~CloudDocs/LedgerGen project` (iCloud) |
 | Virtualenvs | `~/.venvs/ledgerlens` (3.9) and `~/.venvs/ledgerlens312` (3.12) — **deliberately outside iCloud**, one set per machine |
 | Python here | system 3.9.6 plus python.org **3.12.0** at `/usr/local/bin/python3.12`. Code must stay 3.9-compatible; only `mcp_server.py` needs 3.10+. pandas 2.2 or later (`ingest` imports `pandas.tseries.api.guess_datetime_format`), Streamlit 1.49 or later (`st.dataframe(width="stretch")`); CI installs the latest (pandas 2.3 on 3.9, 3.1 on 3.11 and 3.12; the venvs have 2.3 and 3.0.6), so the floors themselves are not run, and a new pandas reaches CI before the venvs |
-| CI | GitHub Actions: pytest on 3.9 / 3.11 / 3.12, each leg type-checked with mypy first and failing under a coverage floor (96% on 3.9, 97% on the others, compared to two decimals), + a detection-quality gate + a `rule-1` job (no data or secret file tracked) + a `dashboard` job (the whole suite again with every extra installed, the `app` extra among them, so with pyarrow: on 3.9 under Streamlit 1.50, the last one 3.9 can install, and on 3.12 under the newest; the test jobs install no Streamlit, which requires pyarrow, so their 3.11 and 3.12 legs stay the suite's runs on pandas 3 without pyarrow, and a step in them fails if pyarrow is there); `claude.yml` answers `@claude`; `weekly.yml` regenerates the default ledger on Mondays and opens an Issue with `ledgerlens summary`. The 3.9 jobs run on `ubuntu-24.04` (setup-python has no 3.9 for Ubuntu 26.04, `ubuntu-latest` since November 2026), the rest on `ubuntu-latest`; that holds while GitHub keeps 24.04 runners, and dropping 3.9 is the maintainer's call |
+| CI | GitHub Actions: pytest on 3.9 / 3.11 / 3.12, each leg type-checked with mypy first and failing under a coverage floor (96% on 3.9, 97% on the others, compared to two decimals), + a detection-quality gate + a `rule-1` job (no data or secret file tracked) + a `dashboard` job (the whole suite again with every extra but `verify`, the `app` extra among them, so with pyarrow: on 3.9 under Streamlit 1.50, the last one 3.9 can install, and on 3.12 under the newest; the test jobs install no Streamlit, which requires pyarrow, so their 3.11 and 3.12 legs stay the suite's runs on pandas 3 without pyarrow, and a step in them fails if pyarrow is there); `claude.yml` answers `@claude`; `weekly.yml` regenerates the default ledger on Mondays and opens an Issue with `ledgerlens summary`. The 3.9 jobs run on `ubuntu-24.04` (setup-python has no 3.9 for Ubuntu 26.04, `ubuntu-latest` since November 2026), the rest on `ubuntu-latest`; that holds while GitHub keeps 24.04 runners, and dropping 3.9 is the maintainer's call |
 | History | `docs/development-log.md`: each change's full record since v0.3.0 |
 
 ```bash
@@ -67,6 +67,13 @@ there.
 - The public docs corrected (`docs/truth-pass`): the README lists the ledger's fourteen columns
   under "Use your own ledger", pinned to `REQUIRED_COLUMNS` by tests, and no longer calls the
   held-out measurement a coming milestone. Documentation, a docstring and tests only.
+- A verification skill for coding agents (#55, `.cursor/skills/verify-before-done/`): `verify.py
+  prove` launches the dashboard on a disposable copy of the ordinary synthetic ledger, records
+  one escalate decision in a browser and keeps the screenshots and command output. It runs on
+  macOS and Linux, deletes only a folder it marked as its own, stops only the server it
+  started (`tests/test_verify_skill.py`), and needs the `verify` extra (Playwright), which no
+  test does. Narration and a QuickBooks pull stay outside it: both need a credential.
+  Detection, the dashboard and the CLI are unchanged.
 
 **Decided by the maintainer, still in force:**
 
@@ -99,8 +106,8 @@ job (`test_a_differently_cased_spelling_of_the_checkout_is_still_refused`); JET-
 fingerprints an entry by its whole set of accounts as one string (`jets._entry_pairs`), by
 design: a re-posted entry repeats every account, so it is not read by pairs.
 
-- **Next** — in the order the maintainer approved on 2026-12-23: the agent verification skill
-  (#55) repaired and merged; a ledger loaded as an accounting system exports it (a mapping onto
+- **Next** — in the order the maintainer approved on 2026-12-23: a ledger loaded as an
+  accounting system exports it (a mapping onto
   the columns, and a test that cannot run on what the export lacks reported as not run); then
   packaging as `rio-ledger-lens` with the dashboard inside the package, and the hosted demo; then
   the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
@@ -110,7 +117,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1584 tests on 3.9 (1 skipped) / 1604 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1605 tests on 3.9 (1 skipped) / 1625 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth

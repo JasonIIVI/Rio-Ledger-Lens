@@ -1013,7 +1013,7 @@ scipy and openpyxl ship no types, so the check covers the package's own signatur
 handling of `None`, not what those libraries return. The suite's
 jobs install no Streamlit on purpose: it requires pyarrow, and with pyarrow pandas 3 keeps
 text columns in Arrow, so the 3.11 and 3.12 jobs are where the suite runs on pandas 3
-without it. A further job runs the whole suite again with every extra installed, the `app`
+without it. A further job runs the whole suite again with every extra a test needs, the `app`
 extra among them, under Streamlit 1.50 (the last version Python 3.9 can install) and under
 the newest: that is where the dashboard's tests run, and where the suite runs with pyarrow
 installed. Nothing in `narrate.py` or the eval needs
