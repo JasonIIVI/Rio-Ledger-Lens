@@ -1,0 +1,7 @@
+# What Streamlit Community Cloud installs for demo/app.py: it looks beside the script first.
+# The package's own floors and its app extra's, as pyproject.toml gives them.
+pandas>=2.2
+numpy>=1.23
+scikit-learn>=1.0
+openpyxl>=3.1
+streamlit>=1.49

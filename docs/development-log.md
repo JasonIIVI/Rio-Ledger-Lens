@@ -2001,3 +2001,22 @@ References inside the moved bullets to "this file", the module table or a rule n
   version is run by the tests for each case; the upload itself is unproven until the first rehearsal,
   which needs the workflow on `main` and the maintainer's accounts. Nothing has been published.
   Detection is unchanged. Version unchanged (1.4.0).
+- **The live demo's script** (`feat/live-demo`): the third piece of the packaging, under the decision of
+  2026-12-23 that a hosted demo runs on synthetic data only and holds no API key. `demo/app.py` makes
+  the default ledger once per server and calls the dashboard's own page with `demo=`, the text of its
+  banner, so the demo is the product and not a copy of it. That page draws no path box (a visitor could
+  otherwise open the server's files through them), does not read `.env`, and has no button that asks
+  Claude for a note: the tests run it on a server that does hold a key. Each visit gets its own review
+  database, copied at its first run and cleared a day later, so nobody reads what another visitor typed;
+  a reload starts a new one, and the banner says so and asks for nothing private.
+  The notes on show are the narrative eval's committed ones, inserted with the time of their run (the
+  store's own `save_narrative` would date them the day the server started). One is left out: the eval had
+  replaced its entry's description, so it answers a text this ledger does not hold.
+  The package is read from the checkout and not installed, because an installed copy would stay as it was
+  when a push changes the code the host serves; `demo/requirements.txt` repeats the package's floors and
+  the `app` extra's, held to `pyproject.toml` by a test. Run from an environment holding only those, the
+  first visit showed a blank page for some twenty seconds while the libraries were first loaded, so the
+  script says that it is starting before it imports them.
+  Checked in a browser: a decision recorded in one tab, and none in the other. ruff covers `demo/` too.
+  It is not hosted yet: that takes the maintainer's account. The dashboard as it was is unchanged, and so
+  is detection. Version unchanged (1.4.0).

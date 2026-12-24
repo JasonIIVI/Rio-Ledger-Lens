@@ -40,7 +40,7 @@ jobs:
           python -c "import importlib.util, sys; sys.exit('pyarrow is installed in this job' if importlib.util.find_spec('pyarrow') else 0)"
 
       - name: Lint
-        run: ruff check src tests app.py
+        run: ruff check src tests app.py demo
 
       # mypy over src/ledgerlens, with the settings in pyproject.toml. Each leg checks for
       # the Python it runs: mypy 2 no longer checks for Python 3.9, so the 3.9 leg installs

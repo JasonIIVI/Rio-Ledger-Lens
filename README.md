@@ -1117,7 +1117,7 @@ the held-out measurement was registered before it was made, and what was seen be
 pip install -e ".[dev,llm,mcp,app]"
 pytest -q                    # the MCP tests skip below Python 3.10
 pytest --cov=ledgerlens      # coverage
-ruff check src tests app.py  # lint
+ruff check src tests app.py demo  # lint
 mypy                         # types
 ```
 

@@ -289,19 +289,29 @@ def render_narrative(narrative: dict) -> None:
 
 
 def page(ledger: str = str(DATA / "ledger.csv"), labels: str = str(DATA / "labels.csv"),
-         db: str = str(DATA / "review.sqlite")) -> None:
-    """Draw the dashboard, once. The three paths are what its sidebar starts from."""
-    load_dotenv()
+         db: str = str(DATA / "review.sqlite"), *, demo: str | None = None) -> None:
+    """Draw the dashboard, once. The three paths are what its sidebar starts from.
+
+    ``demo`` is what a page open to anyone says of itself (markdown, above the figures). Such a
+    page draws no path, reads no ``.env`` and asks Claude for no note, whatever key its server
+    holds: a visitor could otherwise open the server's files, and spend its owner's money.
+    """
+    if demo is None:
+        load_dotenv()
     st.set_page_config(page_title="LedgerLens", layout="wide")
     run = _Run()
 
     st.title("LedgerLens")
     st.caption("Journal entry testing and exception review. A flag is a question, not a finding.")
 
-    ledger_path = st.sidebar.text_input("Ledger CSV", ledger, key="ledger_path")
-    labels_path = st.sidebar.text_input("Labels CSV (optional)", labels,
-                                        key="labels_path").strip()  # a pasted trailing space is not "no labels"
-    db_path = st.sidebar.text_input("Review database", db, key="db_path")
+    if demo is None:
+        ledger_path = st.sidebar.text_input("Ledger CSV", ledger, key="ledger_path")
+        labels_path = st.sidebar.text_input("Labels CSV (optional)", labels,
+                                            key="labels_path").strip()  # a pasted trailing space is not "no labels"
+        db_path = st.sidebar.text_input("Review database", db, key="db_path")
+    else:
+        st.info(demo)
+        ledger_path, labels_path, db_path = ledger, labels, db
     reviewer = st.sidebar.text_input(
         "Reviewer", key="reviewer", help="Every decision is recorded under this name.",
     ).strip()
@@ -444,7 +454,7 @@ def page(ledger: str = str(DATA / "ledger.csv"), labels: str = str(DATA / "label
     )
     with tab_queue:
         _draw_queue(run, store, df, flags, combined, current, ledger_id, db_path, reviewer,
-                    materiality, writes_blocked)
+                    materiality, writes_blocked, writes_notes=demo is None)
     with tab_tiers:
         _draw_tiers(combined, scores, report, truth)
     with tab_benford:
@@ -455,7 +465,8 @@ def page(ledger: str = str(DATA / "ledger.csv"), labels: str = str(DATA / "label
 
 def _draw_queue(run: _Run, store: ReviewStore, df: pd.DataFrame, flags: pd.DataFrame,
                 combined: pd.DataFrame, current: pd.DataFrame, ledger_id: str, db_path: str,
-                reviewer: str, materiality: Materiality | None, writes_blocked: bool) -> None:
+                reviewer: str, materiality: Materiality | None, writes_blocked: bool,
+                writes_notes: bool) -> None:
     left, right = st.columns([1, 3])
     with left:
         severities = sorted(flags["severity"].unique()) if not flags.empty else []
@@ -563,9 +574,9 @@ def _draw_queue(run: _Run, store: ReviewStore, df: pd.DataFrame, flags: pd.DataF
         else:
             st.caption("No narrative yet for this entry.")
         has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-        if st.button("Rewrite narrative" if narrative else "Write narrative",
-                     disabled=not has_key or writes_blocked,
-                     key=f"narrate-{entry_key}") and not writes_blocked:
+        if writes_notes and st.button("Rewrite narrative" if narrative else "Write narrative",
+                                      disabled=not has_key or writes_blocked,
+                                      key=f"narrate-{entry_key}") and not writes_blocked:
             narrator = narrate.Narrator()
             entry, entry_flags, entry_lines = entry_context(combined, flags, df, picked)
             prompt = build_prompt(entry, entry_flags, entry_lines)
@@ -607,7 +618,7 @@ def _draw_queue(run: _Run, store: ReviewStore, df: pd.DataFrame, flags: pd.DataF
                         f"Narrative written as note #{note_id} ({narrator.usage.describe()})."
                     )
                     st.rerun()
-        if not has_key:
+        if writes_notes and not has_key:
             st.caption("Set ANTHROPIC_API_KEY in .env to write narratives from here, or run "
                        "`ledgerlens narrate` from the command line.")
 

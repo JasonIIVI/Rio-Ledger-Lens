@@ -15,6 +15,8 @@ them together with the caveat they need.
 ## [Unreleased]
 
 ### Added
+- A live demo that can be hosted, `demo/app.py`: the dashboard on a synthetic ledger it makes itself,
+  with no path to open and no API key. Each visit has a review database of its own.
 - The package can be published to PyPI, as `rio-ledger-lens`, with a page of its own there
   (`docs/pypi.md`). `ledgerlens --version` prints that name and the version.
 - `ledgerlens dashboard` opens the review dashboard in the browser, on the ledger `generate` wrote
