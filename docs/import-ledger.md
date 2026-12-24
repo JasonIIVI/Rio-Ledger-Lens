@@ -1,7 +1,7 @@
 # Loading a real ledger: design
 
-Status: approved by the maintainer on 2026-12-23. The first pull request, "not run" in every
-output, is built; the command itself is not.
+Status: approved by the maintainer on 2026-12-23. The first pull request ("not run" in every
+output) and the second (the command, with a mapping file) are built; the `qbo-journal` preset is not.
 
 ## What this is for
 
@@ -43,11 +43,11 @@ before saving it. It uses the same output guard as `pull-qbo`: inside a git chec
 only to `data/`, and never over the synthetic ledger. What it prints (made-up numbers):
 
 ```
-Read 418 rows: 297 loaded, 121 set aside (3 title, 1 header, 116 subtotal, 1 total)
-Entries 116; debits 48,210.55 and credits 48,210.55, equal to the report's own total
-Not in this export: entry time, user
-Will not run: JET-02, JET-03, JET-04 (no entry time), JET-12 (no user)
-Assumed: fiscal year ends in December (change it with --fiscal-year-end)
+Read 418 rows: 297 loaded, 121 set aside (3 title, 1 header, 117 total)
+116 entries; debits 48,210.55 and credits 48,210.55
+The export's 117 totals agree with the rows above them
+Not in this export: entered_at, created_by
+Assumed: the fiscal year ends in December (change it with --fiscal-year-end)
 ```
 
 ## Rules
@@ -114,14 +114,36 @@ something out is always a stated choice. The file is read as strictly as a contr
 unknown key, a repeated key or a column the export lacks is refused.
 
 Required: the entry id, the posting date, an account code or name, and the amounts. Worked out:
-line numbers, the period, and the fiscal year from its closing month.
+line numbers, the period (the calendar month), and the fiscal year from its closing month.
+
+Three keys and these checks were added while the command was built and reviewed, so that nothing is
+guessed. Each check stops the import, because what it catches would load and look correct:
+
+| Added | Why |
+|---|---|
+| `sheet` | A workbook with more than one filled sheet does not say which is the ledger |
+| `entered_at_format` | `date_format` is for the posting date; the date of keying is often written another way |
+| `filled_down` | An export that prints the entry's id once leaves the lines below it blank, and so does a line that lost its id. Only the first may be carried down |
+| One heading for `posting_date` and `entered_at` | The keying tests would judge the posting date and look as if they had run |
+| A row with both a debit and a credit, and no total label | It is a subtotal, which would double the ledger, or `1,200.00` without its quotes, read as 1 and 200 |
+| A row longer than the heading row | The same comma, where the row does have a cell too many |
+| Dates and text in one date column | A spreadsheet set to another country's dates made other dates of some cells and left the rest |
+| A blank id on a row with its own date, source or user, under `filled_down` | An entry the system gave no number would join the one above, and still balance |
+| An id or account that is a date, or a number cut short (`2.02503E+11`) | Two entries could share what is left of their ids |
+| Every amount on one side | The credits are printed as negatives in their own column, or the sign is in another column |
+| `1.500` | 1.50, or a European fifteen hundred |
+
+A total is recognised by its label or by holding nothing but amounts. An export does not say what a
+total covers, so it agrees when it equals the rows above it from the top, or from just below any
+earlier total.
 
 ## What it will not do
 
 1. Guess which column is which. A wrong guess would load and look correct.
 2. Carry decisions from one export to the next. Review history follows a ledger's content, so a
    new export starts a new history. `pull-qbo` remains the way to keep one history per company.
-3. Handle more than one currency.
+3. Handle more than one currency, or a sign that stands in a column of its own. The columns it does not
+   use are named, so a currency column is not passed over in silence.
 4. Send anything anywhere. The import is local. `narrate` still sends entry text to the API, and
    the import says so in one line.
 
@@ -142,6 +164,8 @@ line numbers, the period, and the fiscal year from its closing month.
 | 3 | The `qbo-journal` preset and the account list | a Journal and an Account List export from a QuickBooks sandbox company |
 
 v1.5.0 follows the third.
+
+The ledger is written beside its destination, read back and compared, and only then moved into place.
 
 ## How it will be checked
 

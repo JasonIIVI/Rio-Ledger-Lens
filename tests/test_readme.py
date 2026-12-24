@@ -9,12 +9,14 @@ reader takes them to mean: that is what the caveat beside each of them is for.
 import inspect
 import io
 import re
+import shlex
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from ledgerlens import evaluate, ingest, jets
+from ledgerlens import evaluate, importer, ingest, jets
+from ledgerlens.cli import main
 from ledgerlens.features import FEATURE_COLUMNS
 from ledgerlens.model import combine, score_ledger
 from ledgerlens.schema import ACCOUNT_TYPES, REQUIRED_COLUMNS, SOURCES, AnomalyType
@@ -312,3 +314,26 @@ def test_the_sampling_section_quotes_the_flagged_entries_by_band_on_the_default_
             f"fiscal year 2025; against $50,000, {counts['material']} of those are material, none sits "
             f"between performance materiality and overall, {counts['below performance']} are below "
             f"performance materiality and {counts['clearly trivial']} are clearly trivial.") in README
+
+
+def test_the_import_example_prints_what_the_section_says(tmp_path, monkeypatch, capsys):
+    """The export, the mapping file and the command, run as the README prints them."""
+    text = README_PATH.read_text(encoding="utf-8")
+    section = text.split("## Import an accounting system's export", 1)[1].split("\n## ", 1)[0]
+    blocks = dict(zip(("csv", "json", "bash", ""), re.findall(r"```\w*\n(.*?)\n```", section, re.S)))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "journal.csv").write_text(blocks["csv"] + "\n", encoding="utf-8")
+    (tmp_path / "journal.map.json").write_text(blocks["json"], encoding="utf-8")
+    assert main(shlex.split(blocks["bash"])[1:]) == 0
+    assert capsys.readouterr().out.startswith(blocks[""] + "\n")
+    lines = ingest.load_csv(tmp_path / "data" / "company.csv")
+    assert lines["source"].tolist() == ["AP", "AP", "Manual", "Manual"]
+    assert [gap.test_id for gap in jets.gaps(lines)] == ["JET-02", "JET-03", "JET-04", "JET-12"]
+
+
+def test_the_mapping_files_keys_are_the_ones_the_table_lists():
+    section = README_PATH.read_text(encoding="utf-8").split("| Key | What it states |", 1)[1].split("\n\n", 1)[0]
+    keys = [key for first in re.findall(r"^\| (`.+?`) \|", section, flags=re.M) for key in re.findall(r"`(\w+)`", first)]
+    assert sorted(keys) == sorted(importer.KEYS)
+    row = next(line for line in section.splitlines() if line.startswith("| `filled_down`"))
+    assert re.findall(r"`(\w+)`", row)[1:] == list(importer.FILLABLE)

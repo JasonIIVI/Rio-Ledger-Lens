@@ -44,7 +44,7 @@ itself made no API call.
 
 On the default synthetic ledger (5,085 entries), the rule tier's precision is 0.843 and its recall 0.974. Those figures are partly circular: eight of the eleven archetypes are injected by the definition the test looks for, and the other three are not measurements of detection either. On a held-out ledger of archetypes no rule describes, generated once after the code was frozen, the model's budget (its top 2% by rank) holds 6 of the 43 held-out entries against 0.86 by chance, all six of them token amounts. [The full results and the caveat](#results-and-the-caveat-that-matters-more-than-the-results).
 
-**Contents:** [What this is](#what-this-is) · [Quickstart](#quickstart) · [The tests](#the-tests) · [Results, and the caveat that matters more than the results](#results-and-the-caveat-that-matters-more-than-the-results) · [The second tier, and what it is actually worth](#the-second-tier-and-what-it-is-actually-worth) · [The narrative layer and the human loop](#the-narrative-layer-and-the-human-loop) · [Use your own ledger](#use-your-own-ledger) · [Pull a QuickBooks Online sandbox company](#pull-a-quickbooks-online-sandbox-company) · [Set a company's controls](#set-a-companys-controls) · [Select a sample](#select-a-sample) · [One page, and a weekly run](#one-page-and-a-weekly-run) · [Ask the ledger from Claude Desktop](#ask-the-ledger-from-claude-desktop) · [Design decisions](#design-decisions) · [Roadmap](#roadmap) · [Limitations](#limitations) · [Development](#development) · [License](#license)
+**Contents:** [What this is](#what-this-is) · [Quickstart](#quickstart) · [The tests](#the-tests) · [Results, and the caveat that matters more than the results](#results-and-the-caveat-that-matters-more-than-the-results) · [The second tier, and what it is actually worth](#the-second-tier-and-what-it-is-actually-worth) · [The narrative layer and the human loop](#the-narrative-layer-and-the-human-loop) · [Use your own ledger](#use-your-own-ledger) · [Import an accounting system's export](#import-an-accounting-systems-export) · [Pull a QuickBooks Online sandbox company](#pull-a-quickbooks-online-sandbox-company) · [Set a company's controls](#set-a-companys-controls) · [Select a sample](#select-a-sample) · [One page, and a weekly run](#one-page-and-a-weekly-run) · [Ask the ledger from Claude Desktop](#ask-the-ledger-from-claude-desktop) · [Design decisions](#design-decisions) · [Roadmap](#roadmap) · [Limitations](#limitations) · [Development](#development) · [License](#license)
 
 ---
 
@@ -96,8 +96,9 @@ pip install -e ".[llm]" && ledgerlens narrate data/ledger.csv # Claude-written r
 ledgerlens eval-narratives data/ledger.csv                    # grade them (docs/narrative-eval.md)
 ```
 
-To run the tests on a ledger of your own, its CSV needs the columns listed under
-[Use your own ledger](#use-your-own-ledger).
+To run the tests on a ledger of your own, bring in the export with `ledgerlens import-ledger`
+([Import an accounting system's export](#import-an-accounting-systems-export)), or write the columns
+listed under [Use your own ledger](#use-your-own-ledger) yourself.
 
 `ledgerlens generate --realistic` writes a third kind of ledger, `realistic-ledger.csv`, with
 `realistic-labels.csv` and `realistic-activity.csv`. It is the ordinary ledger for the seed plus
@@ -543,9 +544,10 @@ re-grade them.
 ## Use your own ledger
 
 A ledger is a CSV with one row per journal line and these fourteen columns, under these names.
-There is no column mapping yet, so an accounting system's export has to be renamed and reshaped
-into them first. A missing column is refused by name. Other columns are left alone, but for the
-marks described below the example.
+An accounting system names them otherwise, so bring its export in with
+[`ledgerlens import-ledger`](#import-an-accounting-systems-export), which writes this file. A missing
+column is refused by name. Other columns are left alone, but for the marks described below the
+example.
 
 | Column | What it holds | Which tests read it |
 |---|---|---|
@@ -594,6 +596,99 @@ JE-1001,2,2026-03-31,2026-03-31 16:42:00,2026,3,1000,Cash - Operating,Asset,Marc
   company's: see [Set a company's controls](#set-a-companys-controls).
 - **Real books stay out of git.** Keep them outside the checkout or under `data/`, whose CSVs
   git ignores.
+
+## Import an accounting system's export
+
+No accounting system exports the fourteen columns above. `ledgerlens import-ledger` reads the
+export as it comes, `.csv` or `.xlsx`, and rewrites it into them. You say which column is which
+in a small mapping file; nothing is guessed, because a wrong guess would load and look correct.
+
+Say the system exports this, as `journal.csv`:
+
+```csv
+Example Trading Co
+"Journal, March 2026"
+JE Number,GL Date,Journal,Account,Class,Memo,Debit,Credit
+1041,03/31/2026,APJ,Rent Expense,Expense,March rent,"2,450.00",
+,,,Cash - Operating,Asset,March rent,,"2,450.00"
+1042,03/31/2026,GJ,Cash - Operating,Asset,Accrue March fees,975.50,
+,,,Service Revenue,Income,Accrue March fees,,975.50
+Total,,,,,,"3,425.50","3,425.50"
+```
+
+Then `journal.map.json` is:
+
+```json
+{
+  "version": 1,
+  "header_row": 3,
+  "columns": {
+    "entry_id": "JE Number", "posting_date": "GL Date", "source": "Journal",
+    "account_name": "Account", "account_type": "Class", "description": "Memo",
+    "debit": "Debit", "credit": "Credit"
+  },
+  "date_format": "%m/%d/%Y",
+  "filled_down": ["entry_id", "posting_date", "source"],
+  "sources": {"APJ": "AP", "GJ": "Manual"},
+  "account_types": {"Income": "Revenue"},
+  "not_in_export": ["entered_at", "created_by", "account_code"]
+}
+```
+
+```bash
+ledgerlens import-ledger journal.csv --map journal.map.json --out data/company.csv
+```
+
+It prints what it did with every row, and which tests the export cannot support:
+
+```
+Read 8 rows: 4 loaded, 4 set aside (2 title, 1 header, 1 total)
+2 entries; debits 3,425.50 and credits 3,425.50
+The export's own total agrees with the rows above it
+Not in this export: entered_at, created_by, account_code (the account goes by its name)
+```
+
+| Key | What it states |
+|---|---|
+| `version` | `1` |
+| `sheet` | The workbook's sheet, needed when more than one holds something |
+| `header_row` | The row the headings are on, counted from 1 (the default) |
+| `columns` | The ledger's name for each column, then the export's heading. `amount` replaces `debit` and `credit` where the export has one signed column, debits positive |
+| `date_format` | How the posting date is written, as in `%m/%d/%Y` or `%d.%m.%y`. Without it only `YYYY-MM-DD` is read |
+| `entered_at_format` | The same for `entered_at`, as in `%m/%d/%Y %I:%M %p` |
+| `filled_down` | Columns the export prints on an entry's first row only: `entry_id`, `posting_date`, `entered_at`, `description`, `source`, `created_by` |
+| `sources`, `account_types` | The export's word, then the ledger's. The ledger's own words need no line, and case does not count |
+| `not_in_export` | Every other column the export lacks. A column that is neither mapped nor listed here is refused, so leaving one out is always stated |
+
+- **Every row is loaded or counted.** Titles, blank rows, repeated headings, totals and rows with no
+  amount are set aside and counted by kind. A row that cannot be read, or that could be read two
+  ways, stops the import with its number, and nothing is written. The export's columns that the
+  mapping file does not use are named.
+- **The export's own totals must agree**, to the cent. Subtotals and a grand total are each
+  compared with the rows above them, and a difference stops the import.
+- **What the export lacks is marked, never made up in silence**, in the two columns described
+  above, so the tests that turn on it say "not run". A source or account type in no table is
+  loaded as `Unknown` and named.
+- **Import the file the system wrote**, not one a spreadsheet has saved since. A spreadsheet turns
+  an id of `3-25` into a date and cuts a long number short, and one set to another country's dates
+  swaps the day and the month in some cells and leaves the rest as text. What can be seen of this is
+  refused.
+- **An entry id is required.** Lines are never grouped into entries by date and amount. If the
+  system uses its numbers again each year, export one year at a time; an id with more than one
+  posting date, or more than one source, is counted and named.
+- **An entry that does not balance is loaded and counted**, because asking about it is JET-10's job.
+- **The fiscal year** follows from its closing month, `--fiscal-year-end 6` for June (December if
+  not given), and is named by the year it ends in. `period` stays the calendar month.
+- **A new export is a new ledger.** Review history follows a ledger's content, so decisions made on
+  one export are not carried to the next. `pull-qbo` is the way to keep one history per company.
+- **One currency, and signs that can be read.** Amounts are read as they are printed, whatever they
+  are in. An export whose amounts all fall on one side is refused: its credits are printed as
+  negatives in a column of their own, or a separate column says debit or credit, and a mapping file
+  cannot state either yet.
+
+The import sends nothing anywhere. The design, and what is still to come (a preset for the
+QuickBooks Journal report, which needs no mapping file), is in
+[docs/import-ledger.md](docs/import-ledger.md).
 
 ## Pull a QuickBooks Online sandbox company
 
@@ -884,6 +979,7 @@ The flow in the diagram under "What this is", drawn more exactly, with the two w
 flowchart LR
     csv[Ledger CSV] --> ingest[Ingest and validate]
     qbo[QuickBooks Online sandbox] -->|pull-qbo| ingest
+    export[An accounting system's export] -->|import-ledger| csv
     ingest --> jets[12 journal-entry tests]
     ingest --> forest[Isolation Forest]
     ingest --> benford[Benford analysis]
@@ -957,8 +1053,8 @@ flowchart LR
 - [x] **Week 7** — a separate realistic ledger of multi-line activity (`generate --realistic`),
       entries of more than two lines read by their account pairs, and the realistic ledger
       measured once after the code was frozen, as registered beforehand (v1.4.0)
-- [ ] **Next** — loading a ledger as an accounting system exports it, then packaging under a new
-      distribution name, with a hosted demo on synthetic data
+- [ ] **Next** — a preset for the QuickBooks Journal report, so `import-ledger` needs no mapping file
+      for it, then packaging under a new distribution name, with a hosted demo on synthetic data
 
 What each release changed, the fixes of v1.2.1 and v1.2.2 included, is summarised in
 [CHANGELOG.md](CHANGELOG.md), which links to every release's full notes.

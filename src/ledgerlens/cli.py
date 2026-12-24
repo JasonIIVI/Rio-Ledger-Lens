@@ -12,11 +12,13 @@
     ledgerlens adopt-legacy - file review rows from before ledgers were keyed under a ledger
     ledgerlens qbo-auth  - sign in to QuickBooks Online; tokens are kept outside the repo
     ledgerlens pull-qbo  - pull a period from QuickBooks Online into a ledger CSV
+    ledgerlens import-ledger - bring in an accounting system's export through a mapping file
 """
 
 from __future__ import annotations
 
 import argparse
+import calendar
 import os
 import sqlite3
 import sys
@@ -41,7 +43,17 @@ from .connectors.tokens import (
 from .controls import DEFAULT_CONTROLS, Controls, ControlsError, controls_path, load_controls
 from .env import load_dotenv
 from .generate import DEFAULT_SEED, HELD_OUT_SEED, ArchetypeSkipped, generate_ledger
-from .ingest import IdentityError, ledger_identity, load_activity, load_csv, load_labels, quote
+from .importer import ExportError, import_rows, load_mapping, read_rows, write_ledger
+from .ingest import (
+    IdentityError,
+    SchemaError,
+    identity_path,
+    ledger_identity,
+    load_activity,
+    load_csv,
+    load_labels,
+    quote,
+)
 from .ledger_context import LedgerContext
 from .materiality import BAND_NOTE, FISCAL_YEAR_NOTE, bands, count_by_band, fiscal_year_for
 from .model import combine, score_ledger
@@ -975,12 +987,12 @@ FIXTURE_REALM = "sandbox-fixtures"
 
 
 def _refuse_output(out: Path) -> str | None:
-    """Why a pull may not write ``out`` (and its sidecar), or None.
+    """Why a pull or an import may not write ``out`` (and its sidecar), or None.
 
     The sidecar is ``<stem>.identity.json``, so only a ``.csv`` name keeps it one-to-one
     with its ledger (``data/ledger.txt`` would take over ``data/ledger.csv``'s). The
     synthetic ledger is refused however it is spelled (case, ``..``, from another
-    directory), by file identity. And pulled books stay in the repository's ignored
+    directory), by file identity. And a company's books stay in the repository's ignored
     ``data/`` directory, never anywhere git would pick them up.
     """
     if out.suffix != ".csv":  # exactly: on a case-sensitive disk ledger.CSV shares a sidecar
@@ -990,14 +1002,14 @@ def _refuse_output(out: Path) -> str | None:
     synthetic = [Path.cwd() / SYNTHETIC_LEDGER] + ([root / SYNTHETIC_LEDGER] if root else [])
     if out.exists() and any(s.exists() and out.samefile(s) for s in synthetic):
         return (f"{out} is the synthetic ledger the eval and the README's numbers come from; "
-                "choose another --out (the default is data/qbo-ledger.csv)")
+                "choose another --out")
     if root is not None:
         data = root / "data"
         inside = (out.parent.exists() and data.exists() and out.parent.samefile(data)) or \
             out.resolve().parent == data.resolve()
         if not inside:
             return (f"{out} is inside the git checkout at {root} but not in its data/ directory, "
-                    "where git ignores ledgers; pulled books are never written where they could "
+                    "where git ignores ledgers; a company's books are never written where they could "
                     "be committed")
     return None
 
@@ -1123,16 +1135,70 @@ def _pull_and_write(client: qbo.QboClient, args: argparse.Namespace, out: Path, 
     print(f"Wrote {len(frame):,} lines / {entries:,} entries to {path}")
     print(f"Identity qbo:{realm} written to {sidecar}")
     _say_gaps(jets.gaps(frame))
+    _say_small(entries)
+    if isinstance(transport, qbo.RecordedTransport) and transport.unused:
+        print(f"Warning: fixtures not used by this pull: {', '.join(transport.unused)}")
+    _say_no_controls(path)
+    print(f"Next: ledgerlens test {path}   ledgerlens report {path} --db data/review.sqlite")
+    return 0
+
+
+def _say_small(entries: int) -> None:
     if entries < qbo.SMALL_LEDGER:
         print(f"Warning: {entries} entries is a small population; the model tier and Benford "
               "analysis need far more to say anything.")
-    if isinstance(transport, qbo.RecordedTransport) and transport.unused:
-        print(f"Warning: fixtures not used by this pull: {', '.join(transport.unused)}")
+
+
+def _say_no_controls(path: Path) -> None:
     if not os.path.lexists(controls_path(path)):
         print(f"Controls: none at {controls_path(path)}, so JET-12 and JET-06 test this company "
               "against the synthetic company's approvers and limit; write its own there (see the "
               "README)")
-    print(f"Next: ledgerlens test {path}   ledgerlens report {path} --db data/review.sqlite")
+
+
+def _refuse_import(out: Path, inputs: list[Path]) -> str | None:
+    """Why an import may not write ``out``, or None: the output guard's reasons, and two more."""
+    refusal = _refuse_output(out)
+    if refusal:
+        return refusal
+    if out.exists() and any(path.exists() and out.samefile(path) for path in inputs):
+        return f"--out {out} is a file this import reads; choose another"
+    if os.path.lexists(identity_path(out)):
+        # An import has no identity of its own, so its reviews would be filed under that company's.
+        return (f"{identity_path(out)} says the ledger at {out} is a QuickBooks pull, and this import's "
+                "reviews would be filed as that company's; choose another --out")
+    return None
+
+
+def cmd_import_ledger(args: argparse.Namespace) -> int:
+    """Bring in a ledger as an accounting system exports it, through a mapping file."""
+    out = Path(os.path.expanduser(args.out)).absolute()  # one path judged and written, as in a pull
+    export, mapped = Path(os.path.expanduser(args.export)), Path(os.path.expanduser(args.map))
+    refusal = _refuse_import(out, [export, mapped])
+    if refusal:
+        print(f"refused: {refusal}")
+        return 2
+    try:
+        mapping = load_mapping(mapped)
+        frame, stats = import_rows(read_rows(export, mapping.sheet), mapping, args.fiscal_year_end or 12)
+        write_ledger(frame, out)
+    except (ExportError, SchemaError, OSError) as exc:
+        print(f"error: {exc}")
+        return 1
+    for line in stats.describe():
+        print(line)
+    if args.fiscal_year_end is None:
+        print("Assumed: the fiscal year ends in December (change it with --fiscal-year-end)")
+    else:
+        print(f"The fiscal year ends in {calendar.month_name[args.fiscal_year_end]}, and is named by the year "
+              "it ends in")
+    print(f"Wrote {len(frame):,} lines / {stats.entries:,} entries to {out}")
+    _say_gaps(jets.gaps(frame))
+    _say_small(stats.entries)
+    _say_no_controls(out)
+    print("Nothing was sent anywhere. `ledgerlens narrate` would send the text of the entries it "
+          "explains to the Claude API.")
+    print(f"Next: ledgerlens test {out}   ledgerlens report {out} --db data/review.sqlite")
     return 0
 
 
@@ -1486,6 +1552,15 @@ def build_parser() -> argparse.ArgumentParser:
     pq.add_argument("--allow-production", action="store_true",
                     help="permit QBO_ENVIRONMENT=production")
     pq.set_defaults(func=cmd_pull_qbo)
+
+    im = sub.add_parser("import-ledger", help="bring in a ledger an accounting system exported (.csv or .xlsx)")
+    im.add_argument("export", type=_path_arg, metavar="EXPORT", help="the export, .csv or .xlsx")
+    im.add_argument("--map", type=_path_arg, required=True, metavar="FILE",
+                    help="mapping file (JSON) that says which of the export's columns is which (see the README)")
+    im.add_argument("--out", type=_path_arg, required=True, help="ledger CSV to write")
+    im.add_argument("--fiscal-year-end", type=int, choices=range(1, 13), metavar="MONTH",
+                    help="the month the fiscal year closes in, 1 to 12 (default 12)")
+    im.set_defaults(func=cmd_import_ledger)
 
     return parser
 

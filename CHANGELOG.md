@@ -15,6 +15,10 @@ them together with the caveat they need.
 ## [Unreleased]
 
 ### Added
+- `ledgerlens import-ledger` brings in a ledger as an accounting system exports it, `.csv` or
+  `.xlsx`, through a mapping file that says which column is which. Every row is loaded or
+  counted, the export's own totals must agree to the cent, and what the export does not have is
+  marked, so the tests that turn on it say they did not run.
 - A test that could not run says so. When a ledger does not record what a test turns on (the
   time of entry, the user, a `source` or `account_type` spelled as the README lists it), `test`,
   `score`, `summary`, the workpaper, the dashboard and the MCP server name the test, say "not

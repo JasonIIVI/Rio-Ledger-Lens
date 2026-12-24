@@ -2,9 +2,9 @@
 
 Every module in LedgerLens reads and writes this shape. Keeping it in one
 place means a new source system only has to be mapped onto it once, before
-``ingest.prepare``. ``connectors/qbo.py`` does that for QuickBooks Online.
-Nothing maps any other source yet: a CSV has to carry these columns, under
-these names, already.
+``ingest.prepare``. ``connectors/qbo.py`` does that for QuickBooks Online, and
+``importer.py`` for any export a mapping file describes. A CSV read directly has
+to carry these columns, under these names, already.
 """
 
 from __future__ import annotations
