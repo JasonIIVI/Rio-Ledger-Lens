@@ -27,7 +27,9 @@ Those three test jobs also fail under a coverage floor: 96% on 3.9, where the MC
 cannot be installed and `mcp_server.py` counts as untested, and 97% on 3.11 and 3.12. Each
 is the whole percent under that job's own total when the floor was set (96.71% and
 98.00%), so a new module left untested fails the job. Raise a floor once the total has
-moved well clear of it; never lower one to get a change through.
+moved well clear of it; never lower one to get a change through. The dashboard is left out of
+those totals, because it cannot be imported without Streamlit, which those jobs do not install. The
+`dashboard` job holds it to its own floor, 97%.
 
 `mypy` checks `src/ledgerlens` with the settings in `pyproject.toml`, and CI runs it on
 all three Pythons: every function is annotated, and a value that may be `None` is tested

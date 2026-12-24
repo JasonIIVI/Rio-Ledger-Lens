@@ -53,9 +53,13 @@ jobs:
       # mcp_server.py counts as untested, and 98.00% on 3.11 and 3.12. A module the size
       # of the MCP server's (64 statements) landing untested fails either. The total is
       # compared to two decimals (pyproject.toml): at whole percents one within half a point
-      # under the floor printed FAIL and passed.
+      # under the floor printed FAIL and passed. The dashboard is left out of this total: it
+      # cannot be imported without Streamlit, so here it would count as untested. The
+      # dashboard job below, where it runs, holds it to a floor of its own.
       - name: Test
-        run: pytest -q --cov=ledgerlens --cov-report=term-missing --cov-fail-under=${{ matrix.python-version == '3.9' && '96' || '97' }}
+        run: |
+          pytest -q --cov=ledgerlens --cov-report=
+          coverage report --show-missing --omit='*/ledgerlens/dashboard/*' --fail-under=${{ matrix.python-version == '3.9' && '96' || '97' }}
 
   # The whole suite again, with what the app extra installs. The test job leaves the extra
   # out on purpose: Streamlit requires pyarrow, and with pyarrow pandas 3 keeps text
@@ -65,8 +69,7 @@ jobs:
   # the dashboard's among them (they need Streamlit and skip themselves in the test job),
   # under the last Streamlit that Python 3.9 can install (1.50) and under the newest. It
   # began as the dashboard's tests and the workpaper's alone, and keeps its name, so the
-  # checks are still "dashboard (3.9)" and "dashboard (3.12)". No coverage floor here:
-  # the test job's is the one that counts.
+  # checks are still "dashboard (3.9)" and "dashboard (3.12)".
   dashboard:
     # 3.9 on 24.04, as in the test job: setup-python has no 3.9 for ubuntu-latest.
     runs-on: ${{ matrix.python-version == '3.9' && 'ubuntu-24.04' || 'ubuntu-latest' }}
@@ -98,9 +101,17 @@ jobs:
           python -c "import sys, anthropic, pyarrow, pytest_cov, streamlit; from streamlit.testing.v1 import AppTest; mcp = __import__('mcp') if sys.version_info >= (3, 10) else None; print('streamlit', streamlit.__version__, 'pyarrow', pyarrow.__version__, 'anthropic', anthropic.__version__, 'mcp', 'imported' if mcp else 'not for this Python')"
 
       # -rs: the log names every test that was skipped, with its reason. Without a second
-      # -q (pyproject.toml already gives one), so it also says how many passed.
+      # -q (pyproject.toml already gives one), so it also says how many passed. The coverage
+      # is the dashboard's alone, the one part of the package the test job cannot run: its
+      # floor is the whole percent under its total when it was set (97.86% under Streamlit
+      # 1.50, 97.59% under 1.67). Of what is not counted, four lines are the script Streamlit
+      # runs, which it runs under another name. sysmon: Python 3.12's own monitoring, without
+      # which the dashboard's tests take over half as long again there; on 3.9 coverage says it has
+      # none and measures as usual.
       - name: Test the whole suite
-        run: pytest -rs
+        env:
+          COVERAGE_CORE: sysmon
+        run: pytest -rs --cov=ledgerlens.dashboard --cov-report=term-missing --cov-fail-under=97
 
   # Rule 1 in CLAUDE.md: no ledgers, labels, workpapers, review databases or
   # secrets are ever committed. This checks file names in the final tree; the

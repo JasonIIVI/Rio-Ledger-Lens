@@ -89,12 +89,18 @@ ledgerlens benford data/ledger.csv --by account_code
 ledgerlens report data/ledger.csv --out out/workpaper.xlsx    # Excel workpaper
 ledgerlens summary data/ledger.csv --labels data/labels.csv   # one page: both tiers, each number with its caveat
 
-pip install -e ".[app]" && streamlit run app.py               # review dashboard
+pip install -e ".[app]" && ledgerlens dashboard               # review dashboard, in the browser
 
 cp .env.example .env                                          # add ANTHROPIC_API_KEY
 pip install -e ".[llm]" && ledgerlens narrate data/ledger.csv # Claude-written reviewer notes
 ledgerlens eval-narratives data/ledger.csv                    # grade them (docs/narrative-eval.md)
 ```
+
+`ledgerlens dashboard` opens the pair `generate` wrote. Name a ledger to open another
+(`ledgerlens dashboard data/company.csv`), with `--labels` and `--db` for its labels and its
+review database. Started this way the page answers this computer only, and Streamlit is told to send
+no usage statistics. `streamlit run app.py` draws the same page on Streamlit's own defaults, which
+answer every machine on the network: do not open a company's books that way.
 
 To run the tests on a ledger of your own, bring in the export with `ledgerlens import-ledger`
 ([Import an accounting system's export](#import-an-accounting-systems-export)), or write the columns
@@ -709,8 +715,8 @@ ledgerlens summary data/qbo-ledger.csv                      # one page; no label
 ledgerlens report data/qbo-ledger.csv --db data/review.sqlite
 ```
 
-The dashboard and the MCP server read the pull like any other ledger (`streamlit run app.py`
-with the path in the sidebar, `ledgerlens-mcp --ledger data/qbo-ledger.csv`).
+The dashboard and the MCP server read the pull like any other ledger (`ledgerlens dashboard
+data/qbo-ledger.csv`, `ledgerlens-mcp --ledger data/qbo-ledger.csv`).
 
 What the pull does, and what it cannot know:
 
@@ -1124,8 +1130,8 @@ jobs install no Streamlit on purpose: it requires pyarrow, and with pyarrow pand
 text columns in Arrow, so the 3.11 and 3.12 jobs are where the suite runs on pandas 3
 without it. A further job runs the whole suite again with every extra a test needs, the `app`
 extra among them, under Streamlit 1.50 (the last version Python 3.9 can install) and under
-the newest: that is where the dashboard's tests run, and where the suite runs with pyarrow
-installed. Nothing in `narrate.py` or the eval needs
+the newest: that is where the dashboard's tests run, under a coverage floor of its own, and where
+the suite runs with pyarrow installed. Nothing in `narrate.py` or the eval needs
 a key to be tested: the API is replaced by a fake that returns responses shaped like the
 real ones. No test touches the network: QuickBooks responses are replayed from
 `tests/fixtures/qbo/`, and the sign-in test follows a real redirect to a loopback server.

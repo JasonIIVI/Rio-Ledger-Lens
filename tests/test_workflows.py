@@ -441,7 +441,9 @@ def test_the_test_job_is_these_lines_and_installs_no_streamlit():
         "      - name: Type check",
         "        run: mypy",
         "      - name: Test",
-        f"        run: pytest -q --cov=ledgerlens --cov-report=term-missing --cov-fail-under={FLOOR}",
+        "        run: |",
+        "          pytest -q --cov=ledgerlens --cov-report=",
+        f"          coverage report --show-missing --omit='*/ledgerlens/dashboard/*' --fail-under={FLOOR}",
     ]
 
 
@@ -451,7 +453,8 @@ def test_the_coverage_floor_is_compared_to_two_decimals(tmp_path):
     floor of 4 printed "FAIL Required test coverage of 4% not reached" and exited 0, on
     Python 3.9 and 3.12 alike. pyproject.toml sets two decimals. This runs a suite that
     covers two statements of three under this repository's own coverage settings: 66.67%
-    must fail a floor of 67 and pass a floor of 66."""
+    must fail a floor of 67 and pass a floor of 66, both as the dashboard job compares it
+    (pytest-cov) and as the test job does (`coverage report`, which leaves the dashboard out)."""
     pytest.importorskip("pytest_cov")
     (tmp_path / "thing.py").write_text("X = 1\n\n\ndef unused():\n    return 2\n")
     (tmp_path / "test_thing.py").write_text("import thing\n\n\ndef test_x():\n    assert thing.X == 1\n")
@@ -474,6 +477,14 @@ def test_the_coverage_floor_is_compared_to_two_decimals(tmp_path):
     assert under.returncode != 0, under.stdout  # at whole percents this run exits 0
     assert over.returncode == 0, over.stdout + over.stderr
 
+    def report(floor, *more):
+        return subprocess.run([sys.executable, "-m", "coverage", "report", f"--rcfile={settings}",
+                               f"--fail-under={floor}", *more], cwd=tmp_path, env=env, capture_output=True, text=True)
+
+    assert "66.67%" in report(66).stdout and report(66).returncode == 0
+    assert report(67).returncode != 0
+    assert "thing.py" not in report(66, "--omit=*/thing.py").stdout.replace("test_thing.py", "")
+
 
 def test_the_dashboard_job_is_the_whole_suite_with_every_extra_under_both_streamlits():
     """The test job installs no Streamlit, so there tests/test_app.py skips itself, and so
@@ -493,7 +504,9 @@ def test_the_dashboard_job_is_the_whole_suite_with_every_extra_under_both_stream
         "        run: |",
         f'          python -c "{IMPORTS}"',
         "      - name: Test the whole suite",
-        "        run: pytest -rs",
+        "        env:",
+        "          COVERAGE_CORE: sysmon",
+        "        run: pytest -rs --cov=ledgerlens.dashboard --cov-report=term-missing --cov-fail-under=97",
     ]
 
 

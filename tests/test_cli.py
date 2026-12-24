@@ -2906,3 +2906,97 @@ def test_a_mismatched_activity_file_is_refused_in_one_line(tmp_path, capsys):
         assert main([command, ledger, "--activity", str(short)]) == 2
         out = capsys.readouterr().out.strip().splitlines()
         assert len(out) == 1 and out[0].startswith("refused: ") and "no activity" in out[0]
+
+
+# --- the dashboard command: what it hands to Streamlit, which these tests do not need ---
+
+class Server:
+    """Stands in for the Streamlit process: what it was started with, and how it ended."""
+
+    def __init__(self, ends=(0,)):
+        self.ends, self.command, self.env = list(ends), None, None
+
+    def __call__(self, command, env):
+        self.command, self.env = command, env
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        assert not self.ends, "left before the server had ended"
+
+    def wait(self):
+        end = self.ends.pop(0)
+        if isinstance(end, BaseException):
+            raise end
+        return end
+
+
+@pytest.fixture
+def server(monkeypatch, tmp_path):
+    from ledgerlens import cli
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data").mkdir()
+    for name in ("ledger.csv", "labels.csv", "company.csv", "known.csv"):
+        (tmp_path / "data" / name).write_text("x\n")
+    for name in [name for name in os.environ if name.startswith("STREAMLIT_")]:
+        monkeypatch.delenv(name)
+    stand_in = Server()
+    monkeypatch.setattr(cli.subprocess, "Popen", stand_in)
+    monkeypatch.setattr(cli, "find_spec", lambda name: object())
+    return stand_in
+
+
+@pytest.mark.parametrize("argv, opened", [
+    ([], ["data/ledger.csv", "data/labels.csv", "data/review.sqlite"]),
+    # labels are never guessed for a ledger that was named, or a company's would be set aside unasked
+    (["data/company.csv"], ["data/company.csv", "", "data/review.sqlite"]),
+    (["data/company.csv", "--labels", "data/known.csv", "--db", "r.sqlite"], ["data/company.csv", "data/known.csv", "r.sqlite"]),
+    (["--labels", "data/known.csv"], ["data/ledger.csv", "data/known.csv", "data/review.sqlite"])])
+def test_dashboard_opens_the_packaged_page_on_the_paths_given(server, capsys, argv, opened):
+    assert main(["dashboard", *argv]) == 0
+    *streamlit, script, dashes = server.command[:-3]
+    assert streamlit[1:] == ["-m", "streamlit", "run"] and dashes == "--" and server.command[-3:] == opened
+    script = Path(script)
+    assert script.is_file() and script.parts[-3:] == ("ledgerlens", "dashboard", "app.py")
+    assert opened[0] in capsys.readouterr().out
+
+
+def test_dashboard_answers_this_computer_only_unless_the_environment_says_otherwise(server, monkeypatch):
+    settings = ("STREAMLIT_SERVER_ADDRESS", "STREAMLIT_BROWSER_GATHER_USAGE_STATS", "STREAMLIT_SERVER_SHOW_EMAIL_PROMPT")
+    main(["dashboard"])
+    assert [server.env[name] for name in settings] == ["localhost", "false", "false"]
+    assert server.env["PATH"] == os.environ["PATH"]  # the rest of the environment goes with it
+    server.ends = [0]
+    monkeypatch.setenv("STREAMLIT_SERVER_ADDRESS", "192.0.2.7")
+    main(["dashboard"])
+    assert [server.env[name] for name in settings] == ["192.0.2.7", "false", "false"]
+
+
+def test_dashboard_ends_as_the_server_does(server):
+    server.ends = [KeyboardInterrupt(), 0]  # Ctrl+C reaches both: the command waits for the server to close
+    assert main(["dashboard"]) == 0
+    server.ends = [1]  # a port in use, say
+    assert main(["dashboard"]) == 1
+
+
+@pytest.mark.parametrize("argv, said", [
+    (["data/none.csv"], "error: there is no ledger at data/none.csv\n"),
+    (["data"], "error: there is no ledger at data\n"),
+    (["--labels", "data/none.csv"], "error: there is no labels file at data/none.csv\n")])
+def test_dashboard_starts_nothing_on_a_file_that_is_not_there(server, capsys, argv, said):
+    assert main(["dashboard", *argv]) == 2
+    assert capsys.readouterr().out == said and server.command is None
+
+
+def test_dashboard_says_what_is_missing(server, monkeypatch, capsys):
+    from ledgerlens import cli
+
+    monkeypatch.setattr(cli, "find_spec", lambda name: None)
+    assert main(["dashboard"]) == 2
+    assert "pip install" in capsys.readouterr().out and server.command is None
+    Path("data/ledger.csv").unlink()
+    assert main(["dashboard"]) == 2
+    assert "`ledgerlens generate`" in capsys.readouterr().out

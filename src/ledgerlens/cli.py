@@ -13,6 +13,7 @@
     ledgerlens qbo-auth  - sign in to QuickBooks Online; tokens are kept outside the repo
     ledgerlens pull-qbo  - pull a period from QuickBooks Online into a ledger CSV
     ledgerlens import-ledger - bring in an accounting system's export through a mapping file
+    ledgerlens dashboard - open the review dashboard on a ledger, in the browser
 """
 
 from __future__ import annotations
@@ -21,11 +22,13 @@ import argparse
 import calendar
 import os
 import sqlite3
+import subprocess
 import sys
 import textwrap
 import warnings
 import webbrowser
 from datetime import date, datetime
+from importlib.util import find_spec
 from pathlib import Path
 
 import pandas as pd
@@ -1228,6 +1231,41 @@ def _positive_int(text: str) -> int:
     return value
 
 
+#: What Streamlit does unless it is told not to, and a page that shows a company's books should
+#: not: answer every machine on the network, report its use, and wait at its first start for
+#: an email address. Defaults: a variable already set in the environment stands.
+_DASHBOARD_SETTINGS = {
+    "STREAMLIT_SERVER_ADDRESS": "localhost",
+    "STREAMLIT_BROWSER_GATHER_USAGE_STATS": "false",
+    "STREAMLIT_SERVER_SHOW_EMAIL_PROMPT": "false",
+}
+
+
+def cmd_dashboard(args: argparse.Namespace) -> int:
+    """Open the review dashboard in the browser, on this computer alone."""
+    ledger, labels = args.ledger, args.labels or ""
+    if ledger is None:  # the pair `generate` writes; labels are never guessed for another ledger
+        ledger, labels = "data/ledger.csv", labels or "data/labels.csv"
+    if not Path(ledger).is_file():
+        print(f"error: there is no ledger at {ledger}"
+              + ("" if args.ledger else " (name one, or run `ledgerlens generate` for a synthetic one)"))
+        return 2
+    if args.labels and not Path(args.labels).is_file():
+        print(f"error: there is no labels file at {args.labels}")
+        return 2
+    if find_spec("streamlit") is None:
+        print("error: the dashboard needs the 'streamlit' package: pip install -e '.[app]'")
+        return 2
+    script = Path(__file__).with_name("dashboard") / "app.py"
+    print(f"Opening the dashboard on {ledger}. Ctrl+C here stops it.", flush=True)
+    with subprocess.Popen([sys.executable, "-m", "streamlit", "run", str(script), "--", ledger, labels, args.db],
+                          env={**_DASHBOARD_SETTINGS, **os.environ}) as server:
+        try:
+            return server.wait()
+        except KeyboardInterrupt:  # the terminal sent it to the server too, which is closing
+            return server.wait()
+
+
 def _path_arg(text: str) -> str:
     if not text.strip():
         raise argparse.ArgumentTypeError("an empty path names no destination")
@@ -1561,6 +1599,14 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("--fiscal-year-end", type=int, choices=range(1, 13), metavar="MONTH",
                     help="the month the fiscal year closes in, 1 to 12 (default 12)")
     im.set_defaults(func=cmd_import_ledger)
+
+    da = sub.add_parser("dashboard", help="open the review dashboard in the browser (needs the app extra)")
+    da.add_argument("ledger", nargs="?", type=_path_arg,
+                    help="path to a GL csv (default: data/ledger.csv with data/labels.csv, as generate writes them)")
+    da.add_argument("--labels", type=_path_arg, help="ground-truth csv, enables the detection quality tab")
+    da.add_argument("--db", type=_path_arg, default="data/review.sqlite",
+                    help="review database to read notes and decisions from and record them in")
+    da.set_defaults(func=cmd_dashboard)
 
     return parser
 
