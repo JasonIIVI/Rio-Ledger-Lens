@@ -7,8 +7,8 @@
 #   - PyPI takes only the tag that names the version in pyproject.toml.
 #   - A rehearsal is numbered after its run (1.6.0.dev7), so it uses up no version and
 #     can be repeated.
-#   - What is uploaded is the file that was checked: built and installed in one job,
-#     handed to the next, and never built again.
+#   - What is uploaded is the file as it was built, set aside before the check installs
+#     and uses it, and only if that check passes. It is never built again.
 #
 # No token is stored here or on GitHub. PyPI and TestPyPI each trust this repository, this
 # file's name and the environment named below (docs.pypi.org/trusted-publishers), and
@@ -68,14 +68,16 @@ jobs:
           python -m build
           twine check --strict dist/*
 
-      - name: Install it where there is no checkout, and use it
-        run: python .github/check_package.py dist
-
+      # Before the check, which runs the code of every package this one needs beside these files.
+      # The upload waits for this whole job, so a check that fails still publishes nothing.
       - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
           if-no-files-found: error
+
+      - name: Install it where there is no checkout, and use it
+        run: python .github/check_package.py dist
 
   publish:
     needs: build

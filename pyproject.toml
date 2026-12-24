@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 # The name on PyPI alone: the command and the import are ledgerlens. That name is another
 # project's there, whose package and command are called ledgerlens too.
 name = "rio-ledger-lens"
-version = "1.4.0"
+version = "1.5.0"
 description = "Audit analytics for general ledger data: journal-entry tests, Benford's Law, anomaly scoring and reviewer-ready exception reports."
 readme = "docs/pypi.md"  # the README's relative links and its Mermaid diagram do not work on PyPI
 requires-python = ">=3.9"
@@ -19,7 +19,8 @@ classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Console",
   "Intended Audience :: Financial and Insurance Industry",
-  "Operating System :: OS Independent",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.11",

@@ -655,13 +655,15 @@ def test_ci_has_these_five_jobs_and_nothing_set_for_all_of_them():
         "test:", "dashboard:", "package:", "rule-1:", "detection-quality:"]
 
 
-BUILD_AND_CHECK = [
+BUILD = [
     "      - name: Build",
     "        run: |",
     "          python -m pip install --upgrade pip",
     "          pip install build twine",
     "          python -m build",
     "          twine check --strict dist/*",
+]
+USE = [
     "      - name: Install it where there is no checkout, and use it",
     "        run: python .github/check_package.py dist",
 ]
@@ -676,17 +678,20 @@ def test_ci_builds_and_uses_the_package_as_the_publishing_workflow_does():
         "      - uses: actions/setup-python@v7",
         "        with:",
         '          python-version: "3.12"',
-        *BUILD_AND_CHECK,
+        *BUILD,
+        *USE,
     ]
     build = as_run(job(read("publish.yml"), "build"))
-    start = build.index(BUILD_AND_CHECK[0])
-    assert build[start:start + len(BUILD_AND_CHECK)] == BUILD_AND_CHECK
-    assert build[start + len(BUILD_AND_CHECK):] == [
+    # Handed over before it is used: using it runs other packages' code beside the files. The
+    # job that uploads needs this one, so a check that fails still publishes nothing.
+    assert build[build.index(BUILD[0]):] == [
+        *BUILD,
         "      - uses: actions/upload-artifact@v7",
         "        with:",
         "          name: dist",
         "          path: dist/",
         "          if-no-files-found: error",
+        *USE,
     ]
 
 

@@ -45,6 +45,7 @@ there.
 
 | Version | Pull requests | Tag on | Published (UTC) |
 |---|---|---|---|
+| v1.5.0 | #55, #57, #58, #61 to #67, and the version bump | to be recorded | 2026-12-25 |
 | v1.4.0 | #51 to #53, and #54 (the realistic measurement and the version bump) | `95b5eb2` | 2026-12-09 |
 | v1.3.0 | #39, #41 to #48, and the version bump | `6f2c561` | 2026-12-01 |
 | v1.2.2 | #32 to #37, bump #38 | `a1bde96` | 2026-11-24 |
@@ -56,48 +57,7 @@ there.
 | v0.3.1 | #3 to #5 | `23b1e83` | 2026-09-25 |
 | v0.3.0 | #2 | `7973953` | 2026-09-23 |
 
-**On `main` since v1.4.0:**
-
-- The v1.4.0 tag recorded (`docs/record-v1.4.0`): the table above names its commit, `95b5eb2`,
-  and the release's day is corrected to 2026-12-09 there and in the changelog.
-- The seed comments corrected (`fix/stale-seed-comments`): above `REALISTIC_SEED` and
-  `HELD_OUT_SEED` they no longer say the tests fail if anything generates with the seed, which
-  stopped being so when each measurement removed its guard; they say what the tests do since.
-  Comments only.
-- The public docs corrected (`docs/truth-pass`): the README lists the ledger's fourteen columns
-  under "Use your own ledger", pinned to `REQUIRED_COLUMNS` by tests, and no longer calls the
-  held-out measurement a coming milestone. Documentation, a docstring and tests only.
-- A verification skill for coding agents (#55, `.cursor/skills/verify-before-done/`): `verify.py
-  prove` launches the dashboard on a disposable copy of the ordinary synthetic ledger, records
-  one escalate decision in a browser and keeps the screenshots and command output. It runs on
-  macOS and Linux, deletes only a folder it marked as its own, stops only the server it
-  started (`tests/test_verify_skill.py`), and needs the `verify` extra (Playwright), which no
-  test does. Narration and a QuickBooks pull stay outside it: both need a credential.
-  Detection, the dashboard and the CLI are unchanged.
-- The dashboard's Benford chart sets observed and expected side by side (#62):
-  `st.bar_chart` stacks by default, and it added the two shares.
-- A test that could not run says so (#63), the first of the importer's three pull
-  requests (`docs/import-ledger.md`): `jets.coverage` puts each test in one of three states (ran,
-  ran on some entries, not run) and every output prints the last two with their reason. A ledger
-  marks what nobody recorded in `entered_at_basis` and `created_by_known`, which a pull writes; a
-  `source` or `account_type` outside `schema.py`'s lists counts as unknown. The three published
-  ledgers record everything, so no figure moves.
-- `ledgerlens import-ledger` (#64), the second: `importer.py` rewrites an export
-  (CSV or Excel) into the ledger's columns through a mapping file. Every row is loaded or counted, the
-  export's totals must agree to the cent, what it lacks is marked, and nothing is guessed. Detection
-  is unchanged.
-- `ledgerlens dashboard` (#65), the first piece of the packaging: the page is
-  `ledgerlens.dashboard.page`, drawn afresh at each call, and the root `app.py` only calls it. The
-  command answers this computer only. CI's test jobs leave the dashboard out of their coverage total,
-  and its own job holds it to 97%. What the page shows is unchanged.
-- The package made fit to publish (#66), the second: the distribution is
-  `rio-ledger-lens`, its page on PyPI is `docs/pypi.md`, CI's `package` job builds it and uses the
-  wheel where there is no checkout (`.github/check_package.py`), and `publish.yml` uploads it by hand,
-  with no stored token. Nothing has been published. Detection is unchanged.
-- The live demo's script (`feat/live-demo`), the third: `demo/app.py` calls `dashboard.page(demo=...)`,
-  which draws no path box, reads no `.env` and asks for no note whatever key the server holds. It
-  makes the default ledger, shows the eval's committed notes, and gives each visit its own review
-  database. It is not hosted yet. The dashboard as it was is unchanged.
+**On `main` since v1.5.0:** Nothing yet.
 
 **Decided by the maintainer, still in force:**
 
@@ -115,6 +75,7 @@ there.
 - The distribution name is `rio-ledger-lens` (2026-12-23); the command and the import stay
   `ledgerlens`, a name another project's package holds on PyPI (2026-11-10).
 - A hosted demo runs on synthetic data only and holds no API key (2026-12-23).
+- v1.5.0 is released without the `qbo-journal` preset, which follows in a later release (2026-12-24).
 - A workpaper text over a cell's limit is cut with its length, not left to be cut silently
   (chosen while planning #34).
 - `benford --by` on a column the ledger lacks is one `error:` line (2026-11-24).
@@ -133,9 +94,9 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
 - **Next** — in the order the maintainer approved on 2026-12-23: a ledger loaded as an
   accounting system exports it (`docs/import-ledger.md`: what is left is the `qbo-journal` preset,
   which waits for a Journal and an Account List export from a sandbox company); then
-  packaging as `rio-ledger-lens` (left: the first upload, which needs the maintainer's PyPI and
-  TestPyPI accounts, and a release to upload) and the hosted demo (left: the maintainer deploys `demo/app.py`, and its link goes
-  in the README); then
+  packaging as `rio-ledger-lens` (left: the first upload, of v1.5.0, which needs the maintainer's PyPI
+  and TestPyPI accounts) and the hosted demo (left: the maintainer deploys `demo/app.py`, and its link
+  goes in the README); then
   the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
@@ -143,7 +104,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1859 tests on 3.9 (2 skipped) / 1880 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
+- 1865 tests on 3.9 (2 skipped) / 1886 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth

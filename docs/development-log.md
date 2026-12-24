@@ -2020,3 +2020,66 @@ References inside the moved bullets to "this file", the module table or a rule n
   Checked in a browser: a decision recorded in one tab, and none in the other. ruff covers `demo/` too.
   It is not hosted yet: that takes the maintainer's account. The dashboard as it was is unchanged, and so
   is detection. Version unchanged (1.4.0).
+- **Version 1.5.0 (`release/v1.5.0`, after v1.4.0)** — the release of everything on `main` since v1.4.0:
+  #55, #57, #58 and #61 to #67, as `git log --first-parent v1.4.0..a19b981` gives them. The design in
+  `docs/import-ledger.md` had it follow the importer's third pull request, the `qbo-journal` preset; on
+  the maintainer's word (2026-12-24) it goes out without it, because the preset waits for two exports
+  from a sandbox company, and PyPI takes a release's tag only. It is a minor version: it adds commands,
+  and what a script may have to change for is in the changelog (the distribution's name, and
+  `flags_by_test` being null for a test that did not run). It bumps the version in `pyproject.toml` and
+  `ledgerlens/__init__.py`, renames the changelog's `Unreleased` to `[1.5.0] - 2026-12-25` with each
+  line's PR number and a new empty `Unreleased` above it, checks off the README's roadmap, and records
+  the release in CLAUDE.md's table (the tag's commit is recorded by the next PR that touches that file).
+  An independent review read #65 to #67 and the release before it went out, because a version on PyPI
+  is never replaced. Fixed on its findings: the PyPI page said that two features send data out, and the
+  MCP server is a third (what a tool returns reaches Anthropic through Claude Desktop; the README says
+  so too); the package claimed to be independent of the operating system, and it is run on macOS and
+  Linux only (`connectors/tokens.py` refuses a folder whose mode it cannot trust, which on Windows is
+  every folder); `ledgerlens dashboard` ran a `calendar.py` lying in the folder it was started in, as
+  `python -m` does; an old Streamlit or MCP SDK was a traceback; a file cleared in between could stop a
+  new visit to the demo, whose banner also said that a reload clears what the server keeps for a day;
+  and `publish.yml` sets the built files aside before the check runs other packages' code beside them.
+  Left to the maintainer: a `pypi` environment on GitHub that asks for approval, made before the first
+  upload, since GitHub otherwise makes it unprotected. Detection is unchanged. CLAUDE.md's lines since
+  v1.4.0, moved here at the release:
+
+  - The v1.4.0 tag recorded (#57, `docs/record-v1.4.0`): the table above names its commit, `95b5eb2`,
+    and the release's day is corrected to 2026-12-09 there and in the changelog.
+  - The seed comments corrected (#58, `fix/stale-seed-comments`): above `REALISTIC_SEED` and
+    `HELD_OUT_SEED` they no longer say the tests fail if anything generates with the seed, which
+    stopped being so when each measurement removed its guard; they say what the tests do since.
+    Comments only.
+  - The public docs corrected (#61, `docs/truth-pass`): the README lists the ledger's fourteen columns
+    under "Use your own ledger", pinned to `REQUIRED_COLUMNS` by tests, and no longer calls the
+    held-out measurement a coming milestone. Documentation, a docstring and tests only.
+  - A verification skill for coding agents (#55, `.cursor/skills/verify-before-done/`): `verify.py
+    prove` launches the dashboard on a disposable copy of the ordinary synthetic ledger, records
+    one escalate decision in a browser and keeps the screenshots and command output. It runs on
+    macOS and Linux, deletes only a folder it marked as its own, stops only the server it
+    started (`tests/test_verify_skill.py`), and needs the `verify` extra (Playwright), which no
+    test does. Narration and a QuickBooks pull stay outside it: both need a credential.
+    Detection, the dashboard and the CLI are unchanged.
+  - The dashboard's Benford chart sets observed and expected side by side (#62):
+    `st.bar_chart` stacks by default, and it added the two shares.
+  - A test that could not run says so (#63), the first of the importer's three pull
+    requests (`docs/import-ledger.md`): `jets.coverage` puts each test in one of three states (ran,
+    ran on some entries, not run) and every output prints the last two with their reason. A ledger
+    marks what nobody recorded in `entered_at_basis` and `created_by_known`, which a pull writes; a
+    `source` or `account_type` outside `schema.py`'s lists counts as unknown. The three published
+    ledgers record everything, so no figure moves.
+  - `ledgerlens import-ledger` (#64), the second: `importer.py` rewrites an export
+    (CSV or Excel) into the ledger's columns through a mapping file. Every row is loaded or counted, the
+    export's totals must agree to the cent, what it lacks is marked, and nothing is guessed. Detection
+    is unchanged.
+  - `ledgerlens dashboard` (#65), the first piece of the packaging: the page is
+    `ledgerlens.dashboard.page`, drawn afresh at each call, and the root `app.py` only calls it. The
+    command answers this computer only. CI's test jobs leave the dashboard out of their coverage total,
+    and its own job holds it to 97%. What the page shows is unchanged.
+  - The package made fit to publish (#66), the second: the distribution is
+    `rio-ledger-lens`, its page on PyPI is `docs/pypi.md`, CI's `package` job builds it and uses the
+    wheel where there is no checkout (`.github/check_package.py`), and `publish.yml` uploads it by hand,
+    with no stored token. Nothing has been published. Detection is unchanged.
+  - The live demo's script (#67), the third: `demo/app.py` calls `dashboard.page(demo=...)`,
+    which draws no path box, reads no `.env` and asks for no note whatever key the server holds. It
+    makes the default ledger, shows the eval's committed notes, and gives each visit its own review
+    database. It is not hosted yet. The dashboard as it was is unchanged.
