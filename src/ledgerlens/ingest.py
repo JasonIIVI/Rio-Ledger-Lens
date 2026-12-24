@@ -1,9 +1,9 @@
 """Load a GL extract, validate it against the schema, derive working columns.
 
 Anything that reads a ledger goes through here, so the tests downstream can
-assume the derived columns exist and the dtypes are right. When the
-QuickBooks connector lands it maps QBO's field names into this shape and
-hands off to :func:`prepare`.
+assume the derived columns exist and the dtypes are right. The QuickBooks
+connector and the importer map their sources into this shape and hand off
+to :func:`prepare`.
 """
 
 from __future__ import annotations

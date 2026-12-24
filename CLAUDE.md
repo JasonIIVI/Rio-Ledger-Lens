@@ -76,12 +76,16 @@ there.
   Detection, the dashboard and the CLI are unchanged.
 - The dashboard's Benford chart sets observed and expected side by side (#62):
   `st.bar_chart` stacks by default, and it added the two shares.
-- A test that could not run says so (`feat/tests-not-run`), the first of the importer's three pull
+- A test that could not run says so (#63), the first of the importer's three pull
   requests (`docs/import-ledger.md`): `jets.coverage` puts each test in one of three states (ran,
   ran on some entries, not run) and every output prints the last two with their reason. A ledger
   marks what nobody recorded in `entered_at_basis` and `created_by_known`, which a pull writes; a
   `source` or `account_type` outside `schema.py`'s lists counts as unknown. The three published
   ledgers record everything, so no figure moves.
+- `ledgerlens import-ledger` (`feat/import-ledger`), the second: `importer.py` rewrites an export
+  (CSV or Excel) into the ledger's columns through a mapping file. Every row is loaded or counted, the
+  export's totals must agree to the cent, what it lacks is marked, and nothing is guessed. Detection
+  is unchanged.
 
 **Decided by the maintainer, still in force:**
 
@@ -114,9 +118,8 @@ fingerprints an entry by its whole set of accounts as one string (`jets._entry_p
 design: a re-posted entry repeats every account, so it is not read by pairs.
 
 - **Next** — in the order the maintainer approved on 2026-12-23: a ledger loaded as an
-  accounting system exports it (`docs/import-ledger.md`: `import-ledger` with a mapping file, then
-  the `qbo-journal` preset, which waits for a Journal and an Account List export from a sandbox
-  company); then
+  accounting system exports it (`docs/import-ledger.md`: what is left is the `qbo-journal` preset,
+  which waits for a Journal and an Account List export from a sandbox company); then
   packaging as `rio-ledger-lens` with the dashboard inside the package, and the hosted demo; then
   the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
@@ -125,7 +128,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1653 tests on 3.9 (1 skipped) / 1673 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1814 tests on 3.9 (1 skipped) / 1834 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
@@ -155,6 +158,7 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 | `generate.py` | labelled synthetic GL generator; `held_out=True` adds the held-out archetypes from their own streams (`HELD_OUT_SEED` used once, after the freeze) |
 | `realistic.py` | `generate_realistic_ledger`: the ordinary ledger for a seed plus multi-line activity (`RealisticActivity`, `REALISTIC_MIX`) from its own streams, all of it labelled normal, and a per-entry activity frame; `REALISTIC_SEED` was generated with once, after the freeze (2026-12-02); skipped kinds warn (`ActivitySkipped`) |
 | `ingest.py` | validation + derived columns; the marks read strictly, and `known_values()`, what each line's source recorded; `entry_level()` collapses lines to entries; `ledger_digest()` / `ledger_identity()`, the review-store key (`csv:<sha256>`, or `qbo:<realm>` from a `.identity.json` sidecar) |
+| `importer.py` | `import-ledger`: a mapping file (`parse_mapping`, as strict as a controls file), the rows of a CSV or a workbook (`read_rows`), and `import_rows`, which loads or counts every row, compares the export's own totals to the cent, and marks what the export does not have |
 | `controls.py` | a company's approver list (JET-12) and approval limit (JET-06) from `<stem>.controls.json` beside the ledger; `DEFAULT_CONTROLS` (the synthetic company's) when there is none; a file that cannot be used is refused, never replaced |
 | `jets.py` | 12 deterministic tests + severity-weighted risk score; JET-06 and JET-12 read a `Controls`; `coverage` / `gaps`, which tests could judge which entries and why not, for every output to print |
 | `materiality.py` | `Materiality` (the overall figure given per run and never defaulted; the performance and clearly trivial shares default to 75% and 5%), the fiscal year the figures are set for (`fiscal_year_for`), whole cents (`to_cents`), and each entry's band against the figures (`bands`, `count_by_band`): beside the risk score, never in it |
@@ -173,7 +177,7 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 | `env.py` | dependency-free `.env` loader |
 | `connectors/qbo.py` | QuickBooks Online: `QboConfig` (`QBO_*`), transports (urllib, `RecordedTransport` replay, sanitizing `Recorder`), OAuth (`QboAuth`, `CallbackServer`), `QboClient` (refresh, throttling, paging), and the mapping into the ledger contract (`pull`, `PullStats`, `write_identity`); HTTP, OAuth and the callback server on the standard library, the mapping on pandas |
 | `connectors/tokens.py` | QuickBooks token store: `~/.config/ledgerlens/qbo-<environment>-<realm>.json` (`$XDG_CONFIG_HOME/ledgerlens/` when set; `$LEDGERLENS_TOKEN_DIR` overrides both), mode 600, a record only for the realm its file names, refuses any path inside a git checkout; stdlib |
-| `cli.py` | `generate` / `test` / `score` / `benford` / `report` / `summary` / `sample` / `narrate` / `adopt-legacy` / `eval-narratives` / `qbo-auth` / `pull-qbo` |
+| `cli.py` | `generate` / `test` / `score` / `benford` / `report` / `summary` / `sample` / `narrate` / `adopt-legacy` / `eval-narratives` / `qbo-auth` / `pull-qbo` / `import-ledger` |
 | `app.py` | Streamlit dashboard: queue, note, decision form, history |
 
 ## Rules that must not be broken

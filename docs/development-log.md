@@ -1936,3 +1936,25 @@ References inside the moved bullets to "this file", the module table or a rule n
   a recall table over labels still shows 0 for an archetype whose test did not run, below the
   notice that says so. The default, held-out and realistic figures, their digests
   and the stored eval prompts are unchanged, by the tests that pin them. Version unchanged (1.4.0).
+- **A ledger as an accounting system exports it** (`feat/import-ledger`) — the second of the three pull
+  requests in `docs/import-ledger.md`: `ledgerlens import-ledger EXPORT --map FILE --out LEDGER`, in a
+  new module, `importer.py`. A mapping file, read as strictly as a controls file, says which of the
+  export's columns is which; `read_rows` takes a CSV or a workbook as it is, and `import_rows` loads
+  every row or counts it by kind, compares each total the export prints with the rows above it, writes a
+  stand-in with its mark for what the export lacks, and hands the result to `prepare`. The output
+  guard is `pull-qbo`'s, plus two reasons of its own: a file the import reads, and a path that has a
+  QuickBooks identity beside it. The default ledger, written out in an export's layout and imported
+  again, has the same digest and raises the same flags.
+  An independent review ran twenty-one inputs that loaded wrong, crashed or were refused for no good
+  reason, after the first version's own tests passed. The ones that loaded wrong and said nothing: a
+  subtotal labelled in the account column became a line and doubled the ledger, still in balance; a
+  day-first file saved by a US spreadsheet had half its dates swapped once `date_format` was given; an
+  entry with no number joined the one above it; `1122025` read as 2 November; `1.500` read as
+  1.50; ids cut short by a spreadsheet merged; and a memo with a carriage return was written as a
+  ledger nothing could open. Each has a test that failed first, and each now stops the import, is read
+  right, or is named in the output (the table in the design says which). The ledger is read back and
+  compared before it is moved into place. Left as it is: a sign that stands in a column of its own, or a
+  credit column printed as negatives, is refused and not read; an entry with no number, on the same
+  date as the one above it and with nothing else of its own printed, still joins that entry; and
+  `pull-qbo` writes its CSV directly, as before. No detection code changed, so no published figure
+  moves. Version unchanged (1.4.0).
