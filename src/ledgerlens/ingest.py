@@ -505,7 +505,8 @@ def _read_marks(df: pd.DataFrame) -> dict[str, pd.Series]:
         else:
             truth = text.str.strip().str.lower().map(_TRUTH)
             unread, allowed = truth.isna(), "true or false"
-            marks[column] = truth.eq(True)
+            # with pyarrow, pandas 3.1 keeps an Arrow type through the map: the mark is a plain bool
+            marks[column] = truth.eq(True).fillna(False).astype(bool)
         bad = unread.to_numpy(dtype=bool)
         if bad.any():
             problems.append(_rows(column, f"is not {allowed}", bad, df[column]))
