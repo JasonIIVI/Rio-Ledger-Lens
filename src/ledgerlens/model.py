@@ -16,14 +16,15 @@ an entry the model dislikes that no rule caught is the case worth opening.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler
 
-from .features import build_features
+from .features import build_features, unrecorded_features
+from .ingest import plural
 
 #: sklearn's expected share of outliers. It sets only the offset that
 #: decision_function subtracts, and the min-max rescale in AnomalyModel.score
@@ -46,6 +47,8 @@ class ModelReport:
     n_features_used: int
     dropped_constant: list[str] = field(default_factory=list)
     contamination: float = DEFAULT_CONTAMINATION
+    #: Features some entries have no recorded value for, held at the middle, with the entries' count.
+    unrecorded: dict[str, int] = field(default_factory=dict)
 
     def describe(self) -> str:
         lines = [
@@ -56,6 +59,9 @@ class ModelReport:
         ]
         if self.dropped_constant:
             lines.append("  dropped (constant) {}".format(", ".join(self.dropped_constant)))
+        if self.unrecorded:
+            lines.append("  not recorded       {}".format(", ".join(
+                f"{name} ({plural(n, 'entry', 'entries')})" for name, n in self.unrecorded.items())))
         return "\n".join(lines)
 
 
@@ -150,7 +156,7 @@ def score_ledger(
     features = build_features(df)
     model = AnomalyModel(contamination=contamination)
     scores = model.fit_score(features)
-    return scores, model.report()
+    return scores, replace(model.report(), unrecorded=unrecorded_features(df))
 
 
 def combine(

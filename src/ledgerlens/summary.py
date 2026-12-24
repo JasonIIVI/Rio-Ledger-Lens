@@ -168,7 +168,9 @@ def collect(
         "flagged": base["flagged"],
         "flag_rate": base["flag_rate"],
         "flags_raised": base["flags_raised"],
-        "flags_by_test": base["flags_by_test"],
+        "flags_by_test": base["flags_by_test"],  # None: the test did not run
+        "coverage_note": base["coverage_note"],
+        "coverage_gaps": base["coverage_gaps"],
         # Each caveat ahead of what it qualifies, in the JSON as on the page.
         "tier_agreement_caveat": AGREEMENT_NOTE,
         "tier_agreement": base["tier_agreement"],
@@ -402,6 +404,16 @@ def _years(payload: dict) -> str:
     return ", ".join(str(year) for year in payload["fiscal_years"]) or "none"
 
 
+def _flag_count(count: int | None) -> str:
+    return jets.NOT_RUN if count is None else f"{count:,}"
+
+
+def _gap_sentences(payload: dict) -> list[str]:
+    """The gaps in the words every surface uses; none of them is the ledger's."""
+    return [jets.Coverage(gap["test_id"], gap["entries_in_scope"], gap["entries_left_out"],
+                          tuple(gap["reasons"])).sentence() for gap in payload["coverage_gaps"]]
+
+
 def _model_sentence(model: dict) -> str:
     return ("The Isolation Forest flags the top {:.1%} of entries by rank, at least one: "
             "{:,} of {:,}.".format(model["top_pct"], model["flagged"], model["n_entries"]))
@@ -411,6 +423,9 @@ def _features_sentence(model: dict) -> str:
     text = "{} features supplied, {} used".format(model["n_features_in"], model["n_features_used"])
     if model["dropped_constant"]:
         text += "; dropped as constant: " + ", ".join(model["dropped_constant"])
+    if model["unrecorded"]:
+        text += "; held at the middle where the ledger does not record the value: " + ", ".join(
+            model["unrecorded"])
     return text + "."
 
 
@@ -489,7 +504,11 @@ def render_text(payload: dict) -> str:
     ]
     for test_id, count in payload["flags_by_test"].items():
         name = jets.REGISTRY[test_id][0] if test_id in jets.REGISTRY else ""
-        out.append(f"  {one_line(test_id)}  {name:<38}{count:>7,}")
+        out.append(f"  {one_line(test_id)}  {name:<38}{_flag_count(count):>7}")
+    if payload["coverage_gaps"]:
+        out += ["", *wrap.wrap(payload["coverage_note"])]
+        for sentence in _gap_sentences(payload):
+            out += wrap.wrap(sentence)
     out += ["", "Model tier"]
     out += wrap.wrap(model["caveat"])
     out += wrap.wrap(_model_sentence(model)) + wrap.wrap(_features_sentence(model))
@@ -563,9 +582,12 @@ def render_markdown(payload: dict) -> str:
         "",
         *_table(("Test", "Name", "Flags"), [
             (md_code(test_id), jets.REGISTRY[test_id][0] if test_id in jets.REGISTRY else "",
-             f"{count:,}")
+             _flag_count(count))
             for test_id, count in payload["flags_by_test"].items()
         ], right=(2,)),
+        *(["", payload["coverage_note"], "",
+           *(f"- {sentence}" for sentence in _gap_sentences(payload))]
+          if payload["coverage_gaps"] else []),
         "",
         "### Model tier",
         "",

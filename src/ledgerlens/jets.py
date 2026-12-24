@@ -16,13 +16,15 @@ chosen with that in mind.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
 
 from .controls import DEFAULT_CONTROLS, Controls, format_approvers, format_limit
-from .ingest import entry_level
+from .ingest import entry_level, first_lines, known_values, plural
+from .schema import ACCOUNT_TYPES, SOURCES
 
 FLAG_COLUMNS = ("entry_id", "test_id", "test_name", "severity", "reason")
 
@@ -192,7 +194,16 @@ def jet_holiday_entry(df: pd.DataFrame) -> pd.DataFrame:
     ])
 
 
-def jet_period_end_manual_revenue(df: pd.DataFrame, days: int = 3) -> pd.DataFrame:
+#: How many of a month's last days JET-05 reads as its close.
+PERIOD_END_DAYS = 3
+
+
+def _near_close(posting_date: pd.Series, days: int) -> pd.Series:
+    month_end = posting_date + pd.offsets.MonthEnd(0)
+    return (month_end - posting_date).dt.days < days
+
+
+def jet_period_end_manual_revenue(df: pd.DataFrame, days: int = PERIOD_END_DAYS) -> pd.DataFrame:
     """Manual entries crediting revenue in the closing days of a period.
 
     AU-C 240 singles this pattern out: it is where revenue recognition gets
@@ -202,9 +213,7 @@ def jet_period_end_manual_revenue(df: pd.DataFrame, days: int = 3) -> pd.DataFra
     if rev.empty:
         return _flags([])
 
-    month_end = rev["posting_date"] + pd.offsets.MonthEnd(0)
-    days_to_close = (month_end - rev["posting_date"]).dt.days
-    hit = rev[days_to_close < days]
+    hit = rev[_near_close(rev["posting_date"], days)]
 
     seen, rows = set(), []
     for r in hit.itertuples():
@@ -472,6 +481,119 @@ REGISTRY: dict[str, tuple[str, TestFn]] = {
 
 SEVERITY_WEIGHT = {HIGH: 3.0, MEDIUM: 2.0, LOW: 1.0}
 
+RAN, RAN_ON_SOME, NOT_RUN = "ran", "ran on some entries", "not run"
+#: Printed ahead of the gaps, in these words everywhere.
+GAPS_NOTE = ("Some tests could not judge every entry, because the ledger does not record what they "
+             "turn on. A test that did not run raises no flag, and that is not a clean result.")
+
+_NO_DAY, _NO_HOUR, _NO_USER = "no entry date", "no time of day", "no user"
+_NO_SOURCE = "a source that is not one of " + ", ".join(SOURCES)
+_NO_TYPE = "an account type that is not one of " + ", ".join(ACCOUNT_TYPES)
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """How much of what a test looks at it could judge.
+
+    ``scope`` counts the entries the test looks at (every entry; for JET-12 the ones that are
+    manual or may be, and for JET-05 those that credit, or may credit, revenue near a month's
+    close), ``left_out`` those of them it could not judge, and
+    ``reasons`` says what was not recorded, with a count each. No word of it comes from the
+    ledger, so every surface can print it as it stands.
+    """
+
+    test_id: str
+    scope: int
+    left_out: int = 0
+    reasons: tuple[str, ...] = ()
+
+    @property
+    def state(self) -> str:
+        if not self.left_out:
+            return RAN
+        return NOT_RUN if self.left_out == self.scope else RAN_ON_SOME
+
+    def outcome(self) -> str:
+        if self.state == RAN:
+            return RAN
+        how = NOT_RUN if self.state == NOT_RUN else (
+            f"ran on {self.scope - self.left_out:,} of the {self.scope:,} entries it looks at")
+        return "; ".join((how, *self.reasons))
+
+    def sentence(self) -> str:
+        return f"{self.test_id} {REGISTRY[self.test_id][0]}: {self.outcome()}"
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"test_id": self.test_id, "test_name": REGISTRY[self.test_id][0],
+                "state": self.state, "entries_in_scope": self.scope,
+                "entries_left_out": self.left_out, "reasons": list(self.reasons)}
+
+
+def _judged(df: pd.DataFrame) -> dict[str, tuple[int, pd.Index, tuple[str, ...]]]:
+    """For each test that turns on a value a source system may not record: how many entries it
+    looks at, the ones it cannot judge, and why. No other test turns on one: JET-07 and JET-09
+    read ``entered_at`` only to order entries posted on one day, which decides the entry that
+    carries a flag, not whether there is one."""
+    first = first_lines(df)
+    known = known_values(first)
+    manual = (first["source"] == "Manual").fillna(False).astype(bool)
+
+    def found(scope: pd.Series, missing: list[tuple[pd.Series, str]]
+              ) -> tuple[int, pd.Index, tuple[str, ...]]:
+        left = pd.Series(False, index=scope.index)
+        reasons = []
+        for lacks, what in missing:
+            n = int((scope & lacks).sum())
+            if n:
+                left |= scope & lacks
+                reasons.append(plural(n, "entry has ", "entries have ") + what)
+        return int(scope.sum()), left.index[left], tuple(reasons)
+
+    every = pd.Series(True, index=first.index)
+    out = {
+        "JET-02": found(every, [(~known["day"], _NO_DAY)]),
+        "JET-03": found(every, [(~known["hour"], _NO_HOUR)]),
+        "JET-04": found(every, [(~known["day"], _NO_DAY)]),
+        "JET-12": found(manual | ~known["source"],
+                        [(~known["source"], _NO_SOURCE), (manual & ~known["user"], _NO_USER)]),
+    }
+    # JET-05 reads lines: a credit near a month's close that is, or may be, a manual one to revenue.
+    # Any other date settles the answer, whatever the source and the account type are. One line
+    # with both known decides the entry, whatever the lines beside it lack.
+    lines = known_values(df)
+    may_be = ((df["credit"] > 0) & ((df["source"] == "Manual").fillna(False) | ~lines["source"])
+              & ((df["account_type"] == "Revenue").fillna(False) | ~lines["account_type"])
+              & _near_close(df["posting_date"], PERIOD_END_DAYS)).astype(bool)
+    by_entry = df.loc[may_be, ["entry_id"]].assign(
+        source=~lines.loc[may_be, "source"], account_type=~lines.loc[may_be, "account_type"])
+    by_entry["decided"] = ~by_entry["source"] & ~by_entry["account_type"]
+    seen = by_entry.groupby("entry_id").any()
+    out["JET-05"] = found(pd.Series(True, index=seen.index),
+                          [(seen["source"] & ~seen["decided"], _NO_SOURCE),
+                           (seen["account_type"] & ~seen["decided"], _NO_TYPE)])
+    return out
+
+
+def unjudged(df: pd.DataFrame) -> dict[str, pd.Index]:
+    """The entries each test could not judge, for the tests that have any."""
+    return {test_id: left for test_id, (_, left, _) in _judged(df).items() if len(left)}
+
+
+def coverage(df: pd.DataFrame, only: list[str] | None = None) -> list[Coverage]:
+    """What each registered test (or just ``only``) could judge, in order."""
+    judged, entries = _judged(df), int(df["entry_id"].nunique())
+    out = []
+    for test_id in only or list(REGISTRY):
+        scope, left, reasons = judged.get(test_id, (entries, (), ()))
+        out.append(Coverage(test_id, scope, len(left), reasons))
+    return out
+
+
+def gaps(df: pd.DataFrame, only: list[str] | None = None) -> list[Coverage]:
+    """The tests that did not run, or ran on some entries only: what every surface has to say
+    beside the flags, because a test that judged nothing raises nothing."""
+    return [c for c in coverage(df, only) if c.left_out]
+
 
 def run_all(
     df: pd.DataFrame, only: list[str] | None = None, controls: Controls | None = None
@@ -480,6 +602,9 @@ def run_all(
 
     ``controls`` are the company's approver list and approval limit, which JET-12
     and JET-06 read; None is the synthetic company's (``DEFAULT_CONTROLS``).
+
+    An entry a test cannot judge, because what it turns on was not recorded, raises no flag
+    from it: ``gaps`` says which tests those are, and has to be shown beside the flags.
     """
     controls = DEFAULT_CONTROLS if controls is None else controls
     settings: dict[str, dict[str, Any]] = {
@@ -487,12 +612,16 @@ def run_all(
         "JET-12": {"approvers": controls.manual_entry_approvers},
     }
     selected = only or list(REGISTRY)
+    left_out = unjudged(df)
     frames = []
     for test_id in selected:
         if test_id not in REGISTRY:
             raise KeyError(f"unknown test id: {test_id}")
         _, fn = REGISTRY[test_id]
-        frames.append(fn(df, **settings.get(test_id, {})))
+        frame = fn(df, **settings.get(test_id, {}))
+        if test_id in left_out:
+            frame = frame[~frame["entry_id"].isin(left_out[test_id])]
+        frames.append(frame)
     if not frames:
         return _flags([])
     return pd.concat(frames, ignore_index=True)

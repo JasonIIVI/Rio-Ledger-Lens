@@ -19,6 +19,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from ledgerlens import jets
 from ledgerlens.connectors import qbo
 from ledgerlens.connectors.qbo import (
     AUTH_URL,
@@ -688,9 +689,22 @@ def test_a_date_only_create_date_in_the_report_is_estimated_at_noon_on_that_date
 
     frame, stats = qbo.pull(fixture_client(edited_recording(tmp_path, GL_FILE, edit)), START, END)
     fuel = lines_of(frame, "QBO-Check-57")
-    assert fuel["entered_at_estimated"].all()
+    assert fuel["entered_at_estimated"].all() and set(fuel["entered_at_basis"]) == {"date"}
+    # the day was recorded, so only the after-hours test has nothing to judge the entry by
+    assert {t: list(ids) for t, ids in jets.unjudged(frame).items()} == {"JET-03": ["QBO-Check-57"]}
     assert fuel["entered_at"].iloc[0] == pd.Timestamp("2026-09-02 12:00:00")
     assert (stats.estimated_entered_at, stats.unreadable_entered_at) == (1, 0)
+
+
+@pytest.mark.parametrize("stamp, basis", [
+    ("2026-09-02T15:14:27-0700", "time"), ("2026-09-02", "date"),
+    ("2026-09-02 in the afternoon", "date"),  # not read, but the day it starts with is
+    ("", "none"), ("garbled", "none"),
+])
+def test_a_line_says_how_much_of_its_entry_time_was_recorded(stamp, basis):
+    lines = qbo.general_ledger_to_lines(gl_report(stamp), {})
+    assert {line["entered_at_basis"] for line in lines} == {basis}
+    assert {line["entered_at_estimated"] for line in lines} == {basis != "time"}
 
 
 def test_a_date_only_create_date_keeps_its_date_and_estimates_the_time():
@@ -985,6 +999,11 @@ def test_unknown_accounts_users_and_missing_entries_are_counted_not_dropped():
     assert (lines[0]["account_code"], lines[0]["account_name"], lines[0]["account_type"]) == (
         "999", "Gone", "Unknown")
     assert lines[0]["created_by"] == "qbo-unknown" and lines[0]["entered_at_estimated"]
+    assert (lines[0]["entered_at_basis"], lines[0]["created_by_known"]) == ("none", False)
+    # posted on the 1st, so JET-05 has its answer whatever the account's type is
+    assert set(jets.unjudged(qbo.to_ledger_frame(lines))) == {"JET-02", "JET-03", "JET-04", "JET-12"}
+    late = qbo.journal_entries_to_lines([{**entry, "TxnDate": "2025-10-31"}], {}, None, None, qbo.PullStats())
+    assert "JET-05" in jets.unjudged(qbo.to_ledger_frame(late))
     assert lines[0]["description"] == "Journal entry 9"
     assert (stats.unknown_account_lines, stats.zero_amount_lines, stats.other_detail_lines,
             stats.unknown_users, stats.estimated_entered_at, stats.unreadable_entered_at) == (1, 1, 1, 1, 1, 0)
@@ -993,7 +1012,7 @@ def test_unknown_accounts_users_and_missing_entries_are_counted_not_dropped():
 def test_an_unbalanced_entry_is_counted():
     stats = qbo.PullStats()
     lines = [qbo._line("QBO-Deposit-1", 1, datetime(2025, 10, 1), datetime(2025, 10, 1, 9),
-                       qbo.Account("35", "1010", "Checking", "Asset"), "x", 10.0, 0.0, "Bank", "u", False)]
+                       qbo.Account("35", "1010", "Checking", "Asset"), "x", 10.0, 0.0, "Bank", "u", "time")]
     qbo.to_ledger_frame(lines, stats)
     assert stats.unbalanced_entries == 1
     with pytest.raises(ValueError, match="no transactions in range"):
@@ -1025,7 +1044,9 @@ def test_the_csv_and_sidecar_round_trip_to_the_realm_identity(pulled, tmp_path):
     back = load_csv(path)
     assert ledger_identity(back, path) == "qbo:4620816365"
     assert list(back.columns[:len(qbo.EXPORT_COLUMNS)]) == list(qbo.EXPORT_COLUMNS)
-    assert back["entered_at_estimated"].dtype == bool
+    assert back["entered_at_estimated"].dtype == bool and back["created_by_known"].dtype == bool
+    assert set(back["entered_at_basis"]) == {"time"} and back["created_by_known"].all()
+    assert jets.gaps(back) == []  # the recorded quarter has every time and user
     pd.testing.assert_frame_equal(back[list(REQUIRED_COLUMNS)], frame[list(REQUIRED_COLUMNS)],
                                   check_dtype=False)
 

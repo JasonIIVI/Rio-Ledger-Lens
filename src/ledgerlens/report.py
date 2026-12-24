@@ -23,6 +23,8 @@ from openpyxl.utils import get_column_letter
 from .benford import SMALL_SAMPLE_NOTE
 from .controls import DEFAULT_CONTROLS, Controls, format_approvers, format_limit
 from .evaluate import DETECTION_CAVEAT
+from .ingest import unrecorded_times
+from .jets import GAPS_NOTE, REGISTRY, gaps
 from .materiality import (
     BAND_NOTE,
     FISCAL_YEAR_NOTE,
@@ -312,6 +314,7 @@ def build_workpaper(
     controls: Controls | None = None,
     materiality: Materiality | None = None,
     fiscal_year: int | None = None,
+    ledger: pd.DataFrame | None = None,
 ) -> Path:
     """Write the exception workpaper and return the path written.
 
@@ -319,6 +322,9 @@ def build_workpaper(
     company's); the Summary sheet says which, and where they came from. With
     ``materiality``, each exception carries its band beside its amount, and the
     Summary sheet the figures, ``fiscal_year`` being the year they are set for.
+    ``ledger`` is the prepared ledger the flags were raised on, read for what it does not
+    record: the Summary sheet says which tests did not run, or ran on some entries only,
+    and the Exceptions sheet does not show a stand-in as the time an entry was keyed.
     """
     controls = DEFAULT_CONTROLS if controls is None else controls
     out_path = Path(out_path)
@@ -347,6 +353,11 @@ def build_workpaper(
     for col in ("posting_date", "entered_at"):
         if col in exceptions.columns:
             exceptions[col] = pd.to_datetime(exceptions[col]).dt.tz_localize(None)
+    found = [] if ledger is None else gaps(ledger)
+    if ledger is not None and "entered_at" in exceptions.columns:
+        said = exceptions["entry_id"].map(unrecorded_times(ledger))
+        if said.notna().any():
+            exceptions["entered_at"] = exceptions["entered_at"].astype(object).mask(said.notna(), said)
 
     # All the text the workbook carries but its own fixed headings goes through one count, and the
     # Summary sheet reports it: the frames and the Methodology's lines are fitted before it is.
@@ -384,6 +395,9 @@ def build_workpaper(
             # sentences below it are; a path is measured like any other value.
             ("Controls file", controls.source or "none (synthetic defaults)"),
         ]
+        if found:
+            rows += [("", ""), ("Tests with a gap", GAPS_NOTE)]
+            rows += [(f"{gap.test_id} {REGISTRY[gap.test_id][0]}", gap.outcome()) for gap in found]
         if materiality is not None:
             counts = count_by_band(scored.loc[scored["risk_score"] > 0, "materiality_band"])
             rows += [

@@ -22,8 +22,9 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
-from .ingest import entry_level
+from .ingest import entry_level, first_lines, known_values
 from .jets import _entry_account_pairs, _entry_pairs, _one_account, _stacked
+from .schema import UNKNOWN
 
 #: Column order is fixed so a fitted model always sees the same matrix.
 FEATURE_COLUMNS = (
@@ -44,6 +45,32 @@ FEATURE_COLUMNS = (
     "round_1000_remainder",
     "digit_entropy",
 )
+
+
+#: The features built from a value a source system may not record, by that value.
+_BUILT_FROM = {
+    "hour": ("hour_sin", "hour_cos"),
+    "day": ("dow_sin", "dow_cos", "posting_lag_days"),
+    "user": ("user_freq",),
+    "source": ("source_freq",),
+}
+
+
+def _recorded(df: pd.DataFrame) -> pd.DataFrame:
+    """For each entry, in ``entry_level``'s order, whether each value above was recorded."""
+    first = first_lines(df).sort_index(kind="stable")
+    known = known_values(first)
+    # A source the tests do not read is still one somebody recorded, and how common it is says
+    # as much as it does for any other. Only the word for "not known" is nobody's.
+    return known.assign(source=first["source"].ne(UNKNOWN).fillna(False).astype(bool))
+
+
+def unrecorded_features(df: pd.DataFrame) -> dict[str, int]:
+    """The features some entries have no value for, with how many entries that is."""
+    known = _recorded(df)
+    return {column: int((~known[value]).sum())
+            for value, columns in _BUILT_FROM.items() for column in columns
+            if not known[value].all()}
 
 
 def _freq_encode(series: pd.Series) -> pd.Series:
@@ -215,5 +242,14 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     out["amount_z_in_account"] = amount_z.reindex(out.index).fillna(0.0).values
     out["round_1000_remainder"] = (entries["entry_amount"] % 1000).values
     out["digit_entropy"] = _digit_entropy(entries["entry_amount"]).values
+
+    # Where the value was not recorded, its feature stands at the middle of the entries that have
+    # one (0 where none has): no entry is unusual for a time or a user nobody wrote down.
+    known = _recorded(df).reindex(out.index)
+    for value, columns in _BUILT_FROM.items():
+        if not known[value].all():
+            for column in columns:
+                have = out.loc[known[value], column]
+                out[column] = out[column].where(known[value], have.median() if len(have) else 0.0)
 
     return out[list(FEATURE_COLUMNS)].astype(float)

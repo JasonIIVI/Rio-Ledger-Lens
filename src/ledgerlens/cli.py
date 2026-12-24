@@ -248,6 +248,18 @@ def _say_controls(controls: Controls) -> None:
         print(f"Controls from {one_line(controls.source)}: {one_line(controls.describe())}")
 
 
+def _say_gaps(found: list[jets.Coverage]) -> None:
+    """The tests that did not run, or ran on some entries only, ahead of the flags they did not
+    raise. A ledger that records everything prints nothing, so its output is what it always was."""
+    if not found:
+        return
+    print(textwrap.fill(jets.GAPS_NOTE, 96))
+    for gap in found:
+        print(textwrap.fill(gap.sentence(), 96, initial_indent="  ", subsequent_indent="    ",
+                            break_on_hyphens=False))
+    print()
+
+
 def _add_materiality_arguments(parser: argparse.ArgumentParser, required: bool = False) -> None:
     """The flags a materiality is given with, the same on every command that takes one."""
     parser.add_argument("--materiality", required=required, metavar="DOLLARS",
@@ -369,8 +381,12 @@ def cmd_test(args: argparse.Namespace) -> int:
         print(f"Materiality {materiality.describe()}; fiscal year {year}")
     flags = jets.run_all(df, only=only, controls=controls)
 
-    print("Ran {} test(s) over {:,} entries".format(
-        len(only) if only else len(jets.REGISTRY), df["entry_id"].nunique()))
+    found = jets.gaps(df, only)
+    not_run = sum(gap.state == jets.NOT_RUN for gap in found)
+    _say_gaps(found)
+    print("Ran {} test(s) over {:,} entries{}".format(
+        (len(only) if only else len(jets.REGISTRY)) - not_run, df["entry_id"].nunique(),
+        f"; {not_run} did not run" if not_run else ""))
     print("Raised {:,} flag(s) on {:,} entrie(s)\n".format(len(flags), flags["entry_id"].nunique()))
 
     if not flags.empty:
@@ -489,6 +505,7 @@ def cmd_score(args: argparse.Namespace) -> int:
 
     print(report.describe())
     print()
+    _say_gaps(jets.gaps(df))
     print(f"Tier agreement across {len(combined):,} entries:")
     print(combined["agreement"].value_counts().to_string())
 
@@ -589,8 +606,9 @@ def cmd_report(args: argparse.Namespace) -> int:
         scored, flags, args.out,
         benford=segmented_benford(df, by="account_code"),
         metrics=metrics, model_report=model_report, top_n=args.top, store=store,
-        controls=controls, materiality=materiality, fiscal_year=year,
+        controls=controls, materiality=materiality, fiscal_year=year, ledger=df,
     )
+    _say_gaps(jets.gaps(df))
     print(f"Workpaper written to {path}")
     print("  {:,} entries in population, {:,} flagged".format(
         len(scored), int((scored["risk_score"] > 0).sum())))
@@ -782,6 +800,7 @@ def cmd_narrate(args: argparse.Namespace) -> int:
         print(problem)
         return 2
     _say_controls(controls)
+    _say_gaps(jets.gaps(df))
     flags = jets.run_all(df, controls=controls)
     scored = jets.score_entries(df, flags)
     if not args.no_model:
@@ -1103,6 +1122,7 @@ def _pull_and_write(client: qbo.QboClient, args: argparse.Namespace, out: Path, 
     entries = frame["entry_id"].nunique()
     print(f"Wrote {len(frame):,} lines / {entries:,} entries to {path}")
     print(f"Identity qbo:{realm} written to {sidecar}")
+    _say_gaps(jets.gaps(frame))
     if entries < qbo.SMALL_LEDGER:
         print(f"Warning: {entries} entries is a small population; the model tier and Benford "
               "analysis need far more to say anything.")

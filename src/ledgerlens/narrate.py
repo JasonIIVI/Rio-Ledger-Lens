@@ -35,6 +35,8 @@ from typing import Any
 import pandas as pd
 
 from .controls import _visible
+from .ingest import first_lines, known_values, unrecorded_times
+from .jets import unjudged
 
 DEFAULT_MODEL = "claude-opus-5"
 
@@ -339,8 +341,15 @@ def build_prompt(entry: pd.Series, flags: pd.DataFrame, lines: pd.DataFrame) -> 
     """Assemble the user-turn content for one entry.
 
     Only the entry's own data goes in. No labels, no other entries' outcomes,
-    nothing that would let the model infer the answer rather than read it.
+    nothing that would let the model infer the answer rather than read it. A value
+    that stands in for one the ledger does not record is not given as if it were
+    recorded, and the tests that turn on it are named as not having judged the entry.
     """
+    stand_in = unrecorded_times(lines)
+    entered = (stand_in.iloc[0] if len(stand_in)
+               else pd.to_datetime(entry["entered_at"]).strftime("%Y-%m-%d %H:%M"))
+    user = entry["created_by"] if known_values(first_lines(lines))["user"].all() else "(user not recorded)"
+    not_judged = sorted(unjudged(lines))
     flag_text = "\n".join(
         f"- [{f.test_id}] {f.test_name} (severity {f.severity}): {f.reason}"
         for f in flags.itertuples()
@@ -362,16 +371,18 @@ Lines:
 
 Tests that flagged this entry:
 {flags}
-
+{not_judged}
 Write the reviewer note as JSON.""".format(
         entry_id=entry["entry_id"],
         posting=pd.to_datetime(entry["posting_date"]).strftime("%Y-%m-%d"),
-        entered=pd.to_datetime(entry["entered_at"]).strftime("%Y-%m-%d %H:%M"),
-        user=entry["created_by"],
+        entered=entered,
+        user=user,
         source=entry["source"],
         amount=entry["entry_amount"],
         lines=line_text,
         flags=flag_text,
+        not_judged=("\nTests that could not judge this entry, because the ledger does not record "
+                    f"what they turn on: {', '.join(not_judged)}\n") if not_judged else "",
     )
 
 

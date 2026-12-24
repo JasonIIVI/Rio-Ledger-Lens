@@ -2291,6 +2291,25 @@ def test_a_band_chosen_for_one_ledger_does_not_empty_the_queue_of_the_next(data_
     assert len(_queue_frame(at)) > 0
 
 
+def test_the_dashboard_says_which_tests_did_not_run(data_dir, tmp_path):
+    """The queue shows flags alone, so a test that judged nothing looked like one that found
+    nothing."""
+    from ledgerlens import jets
+    from ledgerlens.ingest import load_csv
+
+    folder = tmp_path / "no-times"
+    folder.mkdir()
+    pd.read_csv(data_dir / "ledger.csv", dtype=str).assign(entered_at_basis="none").to_csv(
+        folder / "ledger.csv", index=False)
+    at = _run(folder, tmp_path / "review.sqlite")
+    said, = (w.value for w in at.main.warning if jets.GAPS_NOTE in w.value)
+    gaps = jets.gaps(load_csv(folder / "ledger.csv"))
+    assert [gap.test_id for gap in gaps] == ["JET-02", "JET-03", "JET-04"]
+    assert all(gap.sentence() in said for gap in gaps)
+    at = _run(data_dir, tmp_path / "other.sqlite")
+    assert not any(jets.GAPS_NOTE in w.value for w in at.main.warning)
+
+
 def _benford_tab(at):
     tab = next(t for t in at.tabs if t.label == "Benford")
     return tab, [type(node).__name__ for node in tab]

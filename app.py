@@ -411,6 +411,12 @@ if not progress.empty:
         f"{r.decision} {r.entries}" for r in progress.itertuples()
     ))
 
+# Ahead of the tabs, because the queue shows flags alone: a test that judged nothing has none
+# there, as one that found nothing has. The sentences hold no ledger text.
+gaps = jets.gaps(df)
+if gaps:
+    st.warning(jets.GAPS_NOTE + "\n\n" + "\n".join(f"- {gap.sentence()}" for gap in gaps))
+
 # Two of the reads that end the run sit inside the first tab (the history's is there too,
 # and does not end it). Their refusal is said here, above the tab bar: said inside that
 # tab, it left the other three blank with no word. A placeholder, not a container: left

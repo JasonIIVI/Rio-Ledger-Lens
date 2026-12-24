@@ -1909,3 +1909,30 @@ References inside the moved bullets to "this file", the module table or a rule n
   the verification skill took (#55) that waited for the chart to be drawn. The figures above
   the chart, the CLI, the workpaper and the MCP tool never used it and are unchanged. Version
   unchanged (1.4.0).
+- **A test that could not run says so** (`feat/tests-not-run`) — the first of three pull requests
+  that load a ledger as an accounting system exports it (`docs/import-ledger.md`). A test that
+  judged nothing raises nothing, and every output read that as clean: on the default ledger with
+  noon standing in for the entry times JET-03 raised 0 flags where it raises 9; with the user
+  unknown JET-12 raised 396 where it raises 43; and with `manual` for `Manual` or `Income` for
+  `Revenue` JET-05 (and JET-12, for the first) raised none, with no message. `jets.coverage` now
+  counts, for the five tests that turn on a value a source may not record, the entries each looks
+  at and the ones it could not judge, and `run_all` drops its flags on those. An entry with one credit
+  known to be manual and to revenue is decided for JET-05, whatever its other lines lack.
+  What was not recorded is marked in the ledger itself (`entered_at_basis`, `created_by_known`),
+  not in a file beside it, because a file can be lost when the ledger moves; the marks are not
+  in the digest, so a ledger's review history does not change with them. They are read strictly:
+  one that cannot be read is refused, since taking it for "recorded" is what they are there to
+  prevent. In the model tier the affected features stand at the median of the entries that have
+  a value, so an entry that lacks one is ranked on the rest and the others keep theirs. The
+  JSON summary and the MCP server give `null`, not 0, for a test that did not run. A pull writes
+  the marks; one made earlier says only that a time was estimated, so its estimated entries are
+  left out of all three keying tests. Review found that JET-05 counted a credit on any day of the
+  month, where a date away from the close settles the answer whatever the source is, so it could
+  read "not run" with nothing in doubt; it now looks at the credits near a close. It also found that
+  `narrate` said nothing of the gaps and sent the stand-in noon and user to the model as facts: the
+  prompt now says "not recorded" and names the tests that could not judge the entry, and the
+  workpaper's Exceptions sheet says it in place of the time. Left as it is: an unknown source
+  counts as a gap for JET-12 even where the user is on the approver list, as the design has it, and
+  a recall table over labels still shows 0 for an archetype whose test did not run, below the
+  notice that says so. The default, held-out and realistic figures, their digests
+  and the stored eval prompts are unchanged, by the tests that pin them. Version unchanged (1.4.0).

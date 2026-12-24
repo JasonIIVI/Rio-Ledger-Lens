@@ -241,15 +241,32 @@ def test_the_columns_that_may_be_blank_are_the_ones_the_table_says():
     assert said == allowed
 
 
-def test_a_source_or_account_type_spelled_another_way_is_as_quiet_as_the_readme_says(ledger, measured):
-    """The README warns that these two columns are matched exactly and not checked."""
+def test_a_source_or_account_type_spelled_another_way_leaves_out_the_tests_the_readme_says(ledger, measured):
+    """The README says these two columns are matched exactly, and that every output says so."""
     fired = set(measured["flags"]["test_id"])
     assert {"JET-05", "JET-12"} <= fired
     manual = ingest.prepare(ledger[list(REQUIRED_COLUMNS)].assign(source=ledger["source"].str.lower()))
     assert set(jets.run_all(manual)["test_id"]) == fired - {"JET-05", "JET-12"}
+    assert [gap.test_id for gap in jets.gaps(manual)] == ["JET-05", "JET-12"]
     income = ingest.prepare(ledger[list(REQUIRED_COLUMNS)].assign(
         account_type=ledger["account_type"].replace("Revenue", "Income")))
     assert set(jets.run_all(income)["test_id"]) == fired - {"JET-05"}
+    assert [gap.test_id for gap in jets.gaps(income)] == ["JET-05"]
+
+
+def test_the_marks_the_readme_describes_leave_out_the_tests_it_says(ledger):
+    section = " ".join(_own_ledger_section().split())
+    raw = ledger[list(REQUIRED_COLUMNS)]
+
+    def left_out(**marks):
+        return [gap.test_id for gap in jets.gaps(ingest.prepare(raw.assign(**marks)))]
+
+    assert "`entered_at_basis` is `time` (as recorded), `date`" in section and left_out(entered_at_basis="time") == []
+    assert "not: JET-03 leaves the entry out)" in section and left_out(entered_at_basis="date") == ["JET-03"]
+    assert "(neither is: JET-02, JET-03 and JET-04 do)" in section
+    assert left_out(entered_at_basis="none") == ["JET-02", "JET-03", "JET-04"]
+    assert "`created_by_known` is `true` or `false` (JET-12 leaves a manual entry out)" in section
+    assert left_out(created_by_known="true") == [] and left_out(created_by_known="false") == ["JET-12"]
 
 
 def test_the_readmes_controls_example_is_a_file_the_loader_accepts():
