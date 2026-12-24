@@ -27,7 +27,7 @@ dependencies = [
 [project.optional-dependencies]
 # mypy 1.19 is the last release that runs on Python 3.9; newer Pythons get a newer one.
 dev = ["pytest>=7.0", "pytest-cov>=4.0", "ruff>=0.4", "mypy>=1.19"]
-# 1.49: st.dataframe takes width="stretch", which app.py gives it.
+# 1.49: st.dataframe takes width="stretch", which the dashboard gives it.
 app = ["streamlit>=1.49"]
 llm = ["anthropic>=0.125"]
 # The browser driver of the verification skill (.cursor/skills/verify-before-done). No test
@@ -62,7 +62,8 @@ exclude_also = ["if TYPE_CHECKING:"]
 # the Python it runs on (3.9 under mypy 1.19, the newest elsewhere). pandas, scikit-learn,
 # scipy and openpyxl ship no types, so whatever comes out of them is Any: the check covers
 # the package's own signatures, its handling of None, and its standard-library code. The
-# MCP SDK cannot be installed on Python 3.9, where its imports are missing.
+# MCP SDK cannot be installed on Python 3.9, and CI's test job, where mypy runs, installs no
+# Streamlit: there their imports are missing, and what comes out of them is Any too.
 [tool.mypy]
 files = ["src/ledgerlens", "tests/typed_callers.py"]
 check_untyped_defs = true
@@ -73,7 +74,7 @@ warn_redundant_casts = true
 [[tool.mypy.overrides]]
 module = [
   "pandas", "pandas.*", "sklearn", "sklearn.*", "scipy", "scipy.*",
-  "openpyxl", "openpyxl.*", "mcp", "mcp.*",
+  "openpyxl", "openpyxl.*", "mcp", "mcp.*", "streamlit", "streamlit.*",
 ]
 ignore_missing_imports = true
 

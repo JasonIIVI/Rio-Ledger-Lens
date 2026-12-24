@@ -49,7 +49,7 @@ def test_the_package_ships_its_type_marker_and_mypy_checks_for_the_python_it_run
 
 
 def test_the_streamlit_floor_takes_the_width_the_dashboard_gives():
-    """app.py gives st.dataframe width="stretch", which Streamlit's st.dataframe takes from 1.49.0
+    """The dashboard gives st.dataframe width="stretch", which Streamlit's st.dataframe takes from 1.49.0
     (in 1.48.0 its width is an int or None)."""
-    assert 'width="stretch"' in (ROOT / "app.py").read_text(encoding="utf-8")
+    assert 'width="stretch"' in (ROOT / "src" / "ledgerlens" / "dashboard" / "__init__.py").read_text(encoding="utf-8")
     assert _floor("streamlit") >= (1, 49)

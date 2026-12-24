@@ -69,6 +69,22 @@ def test_dashboard_renders_the_queue_and_the_review_loop(data_dir, tmp_path, ide
     assert any("Record decision" in b.label for b in at.button)
 
 
+def test_the_packaged_script_opens_the_page_on_the_paths_it_is_given(data_dir, tmp_path, monkeypatch):
+    """What `ledgerlens dashboard` has Streamlit run. Its arguments are what the sidebar starts
+    from, so the reviewer can still change them there; a ledger given without labels has none."""
+    script = APP.parent / "src" / "ledgerlens" / "dashboard" / "app.py"
+    paths = [str(data_dir / "ledger.csv"), "", str(tmp_path / "r.sqlite")]
+    monkeypatch.setattr(sys, "argv", [str(script), *paths])
+    at = AppTest.from_file(str(script), default_timeout=300).run()
+    assert not at.exception, at.exception
+    assert [at.text_input(key=key).value for key in ("ledger_path", "labels_path", "db_path")] == paths
+    assert (tmp_path / "r.sqlite").exists() and not (tmp_path / "data").exists()
+    assert any("Provide a labels CSV" in info.value for info in at.info)
+    # Streamlit puts the script's folder first on the import path, so whatever else stood there
+    # would answer for any module of its name
+    assert {path.name for path in script.parent.iterdir()} - {"__pycache__"} == {"__init__.py", "app.py"}
+
+
 def _note(summary):
     return {"summary": summary, "why_flagged": "w", "evidence_to_request": ["x"],
             "suggested_control": "c", "confidence": "low"}

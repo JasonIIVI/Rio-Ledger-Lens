@@ -15,6 +15,10 @@ them together with the caveat they need.
 ## [Unreleased]
 
 ### Added
+- `ledgerlens dashboard` opens the review dashboard in the browser, on the ledger `generate` wrote
+  or the one you name, with `--labels` and `--db`. The dashboard is now part of the package, so an
+  installed copy has it. Started this way it answers this computer only and reports no usage
+  statistics; `streamlit run app.py` still works from a checkout, on Streamlit's own defaults.
 - `ledgerlens import-ledger` brings in a ledger as an accounting system exports it, `.csv` or
   `.xlsx`, through a mapping file that says which column is which. Every row is loaded or
   counted, the export's own totals must agree to the cent, and what the export does not have is

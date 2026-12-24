@@ -82,10 +82,14 @@ there.
   marks what nobody recorded in `entered_at_basis` and `created_by_known`, which a pull writes; a
   `source` or `account_type` outside `schema.py`'s lists counts as unknown. The three published
   ledgers record everything, so no figure moves.
-- `ledgerlens import-ledger` (`feat/import-ledger`), the second: `importer.py` rewrites an export
+- `ledgerlens import-ledger` (#64), the second: `importer.py` rewrites an export
   (CSV or Excel) into the ledger's columns through a mapping file. Every row is loaded or counted, the
   export's totals must agree to the cent, what it lacks is marked, and nothing is guessed. Detection
   is unchanged.
+- `ledgerlens dashboard` (`feat/dashboard-command`), the first piece of the packaging: the page is
+  `ledgerlens.dashboard.page`, drawn afresh at each call, and the root `app.py` only calls it. The
+  command answers this computer only. CI's test jobs leave the dashboard out of their coverage total,
+  and its own job holds it to 97%. What the page shows is unchanged.
 
 **Decided by the maintainer, still in force:**
 
@@ -96,7 +100,8 @@ there.
 - `validate` is inside the grader's hash, so a change to it moves the hash (`58593980...`, #33).
 - The decision form has no preselected choice (2026-11-16).
 - CI's coverage floors are 96 on 3.9 and 97 on 3.11 and 3.12: raised once the total is
-  well clear, never lowered to get a change through (2026-11-24).
+  well clear, never lowered to get a change through (2026-11-24). They leave out the dashboard,
+  which those jobs cannot import; its own floor is in the `dashboard` job.
 - A deprecation warning from any library, laid at a `ledgerlens` line in `prepare`,
   `load_labels` or `build_features`, fails CI (the trade-off chosen in #21).
 - The distribution name is `rio-ledger-lens` (2026-12-23); the command and the import stay
@@ -120,7 +125,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
 - **Next** — in the order the maintainer approved on 2026-12-23: a ledger loaded as an
   accounting system exports it (`docs/import-ledger.md`: what is left is the `qbo-journal` preset,
   which waits for a Journal and an Account List export from a sandbox company); then
-  packaging as `rio-ledger-lens` with the dashboard inside the package, and the hosted demo; then
+  packaging as `rio-ledger-lens` (the dashboard is in the package now) and the hosted demo; then
   the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
@@ -128,7 +133,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1814 tests on 3.9 (1 skipped) / 1834 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1825 tests on 3.9 (1 skipped) / 1845 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
@@ -177,8 +182,8 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 | `env.py` | dependency-free `.env` loader |
 | `connectors/qbo.py` | QuickBooks Online: `QboConfig` (`QBO_*`), transports (urllib, `RecordedTransport` replay, sanitizing `Recorder`), OAuth (`QboAuth`, `CallbackServer`), `QboClient` (refresh, throttling, paging), and the mapping into the ledger contract (`pull`, `PullStats`, `write_identity`); HTTP, OAuth and the callback server on the standard library, the mapping on pandas |
 | `connectors/tokens.py` | QuickBooks token store: `~/.config/ledgerlens/qbo-<environment>-<realm>.json` (`$XDG_CONFIG_HOME/ledgerlens/` when set; `$LEDGERLENS_TOKEN_DIR` overrides both), mode 600, a record only for the realm its file names, refuses any path inside a git checkout; stdlib |
-| `cli.py` | `generate` / `test` / `score` / `benford` / `report` / `summary` / `sample` / `narrate` / `adopt-legacy` / `eval-narratives` / `qbo-auth` / `pull-qbo` / `import-ledger` |
-| `app.py` | Streamlit dashboard: queue, note, decision form, history |
+| `cli.py` | `generate` / `test` / `score` / `benford` / `report` / `summary` / `sample` / `narrate` / `adopt-legacy` / `eval-narratives` / `qbo-auth` / `pull-qbo` / `import-ledger` / `dashboard` |
+| `dashboard/` | Streamlit dashboard: queue, note, decision form, history. `page()` in `__init__.py` draws it; what one run must remember is a `_Run`, never a module name, because a server's sessions share the module. `app.py` is the script the command has Streamlit run; the root `app.py` is the one for a checkout |
 
 ## Rules that must not be broken
 
@@ -367,7 +372,7 @@ unhelpful. Say so wherever the number is quoted.
   point in brackets, a text longer than a cell holds cut with its length, each counted on the
   Summary sheet), the CLI's own lines
   through `summary.one_line`, and in the dashboard a flag's reason and an approver's name as
-  code spans (`summary.code_span`) and the note's prose with its markdown escaped (`app.md`: no construct
+  code spans (`summary.code_span`) and the note's prose with its markdown escaped (`dashboard.md`: no construct
   forms, though Streamlit still links a bare URL and redraws `->`); its tables are drawn as
   text. `summary.py` and its tests stay ASCII
   (pinned by a test), because their patterns name characters that could not be reviewed if

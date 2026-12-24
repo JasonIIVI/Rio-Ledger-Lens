@@ -1958,3 +1958,20 @@ References inside the moved bullets to "this file", the module table or a rule n
   date as the one above it and with nothing else of its own printed, still joins that entry; and
   `pull-qbo` writes its CSV directly, as before. No detection code changed, so no published figure
   moves. Version unchanged (1.4.0).
+- **The dashboard in the package** (`feat/dashboard-command`): the first piece of the packaging.
+  `ledgerlens dashboard [LEDGER] [--labels] [--db]` opens the page from an installed copy, where the
+  dashboard was a script at the root of the repository that no wheel held. The script became
+  `ledgerlens.dashboard.page()`, and a function for each tab; the root `app.py` calls it, so
+  `streamlit run app.py` and the verification skill work as before. A script's names are made
+  again at every click, and a module's are not: what one run keeps of itself (the controls it has
+  drawn, the placeholder its stop is said in) moved into an object made at each call, because the
+  sessions of one server share the module. Shared on purpose in a copy, it failed seven of the
+  dashboard's tests. The script Streamlit is given stands in a folder with no other module, since that
+  folder goes first on the import path. The command sets three of Streamlit's defaults the other way
+  (all interfaces, usage statistics, an email prompt at the first start), each only where the
+  environment does not already say; `streamlit run app.py` leaves them as they are, and the README
+  says so. Labels are never guessed for a ledger that is named.
+  The test jobs install no Streamlit, so there the dashboard would count as 373 untested statements
+  and take the total under its floor: `coverage report` leaves it out, neither floor moves, and the
+  dashboard job counts it for the first time, with a floor of 97. mypy checks it too. What the page
+  shows is unchanged, and so is detection. Version unchanged (1.4.0).
