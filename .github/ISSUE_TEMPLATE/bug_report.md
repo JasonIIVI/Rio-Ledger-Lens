@@ -26,7 +26,7 @@ the command, and what it printed
 
 **Versions**
 
-- ledgerlens (`python -c "import ledgerlens; print(ledgerlens.__version__)"`):
+- LedgerLens (`ledgerlens --version`):
 - Python:
 - pandas:
 - Operating system:

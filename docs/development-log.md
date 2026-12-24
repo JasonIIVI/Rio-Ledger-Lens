@@ -1975,3 +1975,29 @@ References inside the moved bullets to "this file", the module table or a rule n
   and take the total under its floor: `coverage report` leaves it out, neither floor moves, and the
   dashboard job counts it for the first time, with a floor of 97. mypy checks it too. What the page
   shows is unchanged, and so is detection. Version unchanged (1.4.0).
+- **The package made fit to publish** (`feat/publishable-package`): the second piece of the packaging.
+  The distribution is `rio-ledger-lens`, the name decided on 2026-12-23; the command and the import
+  stay `ledgerlens`. That name on PyPI is another project's (0.3.0, read on 2026-12-24), with an import
+  and a command of the same name, so its page says not to install the two together, and `ledgerlens
+  --version`, new, prints which one answers. The page is `docs/pypi.md`, not the README: PyPI draws
+  neither the README's Mermaid diagram nor its relative links, and a short page of absolute links goes
+  stale less than a rewritten README. It quotes no detection figure. The metadata gained links,
+  classifiers (the Pythons CI runs, held to its matrix by a test) and an SPDX license, which needs
+  setuptools 77.
+  An install has no checkout, so what assumed one changed: the messages for a missing Streamlit or
+  Anthropic package name the package, not `-e '.[app]'`, and `ledgerlens-mcp`, which every install has and
+  only the `mcp` extra can run, says what it needs where it was a traceback.
+  `.github/check_package.py` is run by CI's new `package` job and by `publish.yml` on the very files it
+  uploads: every file in the wheel and the source archive must be on a list (a ledger, a database or a
+  key in a published package cannot be taken back), then the wheel is installed with the `app` extra in a
+  folder with no checkout, and generates, tests, writes a workpaper and draws the dashboard there.
+  setuptools adds `tests/test*.py` to a source archive by itself, without the fixtures they need, so
+  `MANIFEST.in` leaves the tests out.
+  `publish.yml` runs by hand only. PyPI takes only the tag that names the version in `pyproject.toml`; a
+  rehearsal on TestPyPI is numbered after its run (`.devN`), so it uses up no version. No token is
+  stored: each index trusts this repository, the file's name and an environment (trusted
+  publishing). The job that may ask for that key runs nothing from this repository or a dependency; it
+  uploads what the build job checked, through one action pinned by commit. The step that settles the
+  version is run by the tests for each case; the upload itself is unproven until the first rehearsal,
+  which needs the workflow on `main` and the maintainer's accounts. Nothing has been published.
+  Detection is unchanged. Version unchanged (1.4.0).

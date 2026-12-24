@@ -1121,7 +1121,10 @@ ruff check src tests app.py  # lint
 mypy                         # types
 ```
 
-CI runs the suite on Python 3.9, 3.11 and 3.12 plus a detection-quality gate. Each of those
+CI runs the suite on Python 3.9, 3.11 and 3.12 plus a detection-quality gate, and builds the package
+and uses it in a folder with no checkout. The package is named `rio-ledger-lens`; `ledgerlens` on PyPI
+is another project, whose import and command have the same name as these, so do not install both in one
+environment. Each of those
 three jobs also type-checks the package with mypy and fails if coverage falls under a floor
 set just below its own measured total. The package ships `py.typed`; pandas, scikit-learn,
 scipy and openpyxl ship no types, so the check covers the package's own signatures and its

@@ -1,20 +1,31 @@
 [build-system]
-requires = ["setuptools>=64", "wheel"]
+requires = ["setuptools>=77"]  # the first to read a license written as an SPDX expression
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ledgerlens"
+# The name on PyPI alone: the command and the import are ledgerlens. That name is another
+# project's there, whose package and command are called ledgerlens too.
+name = "rio-ledger-lens"
 version = "1.4.0"
 description = "Audit analytics for general ledger data: journal-entry tests, Benford's Law, anomaly scoring and reviewer-ready exception reports."
-readme = "README.md"
+readme = "docs/pypi.md"  # the README's relative links and its Mermaid diagram do not work on PyPI
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Jason Figueroa" }]
 keywords = ["audit", "accounting", "journal-entry-testing", "benford", "anomaly-detection"]
+# The Pythons are the ones CI runs the suite on.
 classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
-  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
   "Topic :: Office/Business :: Financial :: Accounting",
+  "Typing :: Typed",
 ]
 dependencies = [
   # 2.2 made pandas.tseries.api.guess_datetime_format public, which ingest reads dates with.
@@ -36,9 +47,15 @@ verify = ["playwright>=1.49"]
 # The MCP SDK needs 3.10+; the marker keeps 3.9 installs working.
 mcp = ["mcp>=2,<3; python_version >= '3.10'"]
 
+[project.urls]
+Homepage = "https://github.com/JasonIIVI/Rio-Ledger-Lens"
+Documentation = "https://github.com/JasonIIVI/Rio-Ledger-Lens#readme"
+Changelog = "https://github.com/JasonIIVI/Rio-Ledger-Lens/blob/main/CHANGELOG.md"
+Issues = "https://github.com/JasonIIVI/Rio-Ledger-Lens/issues"
+
 [project.scripts]
 ledgerlens = "ledgerlens.cli:main"
-ledgerlens-mcp = "ledgerlens.mcp_server:main"
+ledgerlens-mcp = "ledgerlens.cli:mcp_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
