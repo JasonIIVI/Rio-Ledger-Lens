@@ -15,6 +15,8 @@ them together with the caveat they need.
 ## [Unreleased]
 
 ### Added
+- The package can be published to PyPI, as `rio-ledger-lens`, with a page of its own there
+  (`docs/pypi.md`). `ledgerlens --version` prints that name and the version.
 - `ledgerlens dashboard` opens the review dashboard in the browser, on the ledger `generate` wrote
   or the one you name, with `--labels` and `--db`. The dashboard is now part of the package, so an
   installed copy has it. Started this way it answers this computer only and reports no usage
@@ -35,6 +37,11 @@ them together with the caveat they need.
   what is refused.
 
 ### Changed
+- The package is named `rio-ledger-lens`; the command and the import are still `ledgerlens`. pip
+  takes the new name for another package, so run `pip uninstall ledgerlens` before installing a
+  newer checkout over an older one.
+- `ledgerlens-mcp` without the MCP SDK says what to install, where it was a traceback, and the
+  other two such messages name the package to install, not a checkout's extra.
 - In `summary --format json` and the MCP summary, `flags_by_test` is null for a test that did not
   run, where it was 0. Both carry `coverage_gaps` and `coverage_note`, the JSON summary's
   `model_tier` lists the features held at the middle in `unrecorded`, and the MCP explain tool

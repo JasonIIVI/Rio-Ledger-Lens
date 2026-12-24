@@ -52,6 +52,13 @@ installed. A test that skips itself without a package (`pytest.importorskip`) ne
 package in the job's import step, or a job that skipped it would still be green; a test
 holds the step to the suite's own list.
 
+CI's `package` job builds what would go to PyPI, refuses any file in it that is not on the lists in
+`.github/check_package.py`, and uses the wheel in a folder with no checkout. To run it here:
+
+```bash
+pip install build && python -m build && python .github/check_package.py dist
+```
+
 Each merged PR also gets one line under Current state in `CLAUDE.md`, and its full record
 goes as a bullet in `docs/development-log.md`.
 

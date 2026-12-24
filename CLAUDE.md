@@ -13,7 +13,7 @@ Audit analytics over general ledger data. Read this before changing anything.
 | Working folder | `~/Library/Mobile Documents/com~apple~CloudDocs/LedgerGen project` (iCloud) |
 | Virtualenvs | `~/.venvs/ledgerlens` (3.9) and `~/.venvs/ledgerlens312` (3.12) — **deliberately outside iCloud**, one set per machine |
 | Python here | system 3.9.6 plus python.org **3.12.0** at `/usr/local/bin/python3.12`. Code must stay 3.9-compatible; only `mcp_server.py` needs 3.10+. pandas 2.2 or later (`ingest` imports `pandas.tseries.api.guess_datetime_format`), Streamlit 1.49 or later (`st.dataframe(width="stretch")`); CI installs the latest (pandas 2.3 on 3.9, 3.1 on 3.11 and 3.12; the venvs have 2.3 and 3.0.6), so the floors themselves are not run, and a new pandas reaches CI before the venvs |
-| CI | GitHub Actions: pytest on 3.9 / 3.11 / 3.12, each leg type-checked with mypy first and failing under a coverage floor (96% on 3.9, 97% on the others, compared to two decimals), + a detection-quality gate + a `rule-1` job (no data or secret file tracked) + a `dashboard` job (the whole suite again with every extra but `verify`, the `app` extra among them, so with pyarrow: on 3.9 under Streamlit 1.50, the last one 3.9 can install, and on 3.12 under the newest; the test jobs install no Streamlit, which requires pyarrow, so their 3.11 and 3.12 legs stay the suite's runs on pandas 3 without pyarrow, and a step in them fails if pyarrow is there); `claude.yml` answers `@claude`; `weekly.yml` regenerates the default ledger on Mondays and opens an Issue with `ledgerlens summary`. The 3.9 jobs run on `ubuntu-24.04` (setup-python has no 3.9 for Ubuntu 26.04, `ubuntu-latest` since November 2026), the rest on `ubuntu-latest`; that holds while GitHub keeps 24.04 runners, and dropping 3.9 is the maintainer's call |
+| CI | GitHub Actions: pytest on 3.9 / 3.11 / 3.12, each leg type-checked with mypy first and failing under a coverage floor (96% on 3.9, 97% on the others, compared to two decimals), + a detection-quality gate + a `rule-1` job (no data or secret file tracked) + a `package` job (the wheel and source archive built, held to a list of what they may contain, and the wheel used in a folder with no checkout) + a `dashboard` job (the whole suite again with every extra but `verify`, the `app` extra among them, so with pyarrow: on 3.9 under Streamlit 1.50, the last one 3.9 can install, and on 3.12 under the newest; the test jobs install no Streamlit, which requires pyarrow, so their 3.11 and 3.12 legs stay the suite's runs on pandas 3 without pyarrow, and a step in them fails if pyarrow is there); `claude.yml` answers `@claude`; `weekly.yml` regenerates the default ledger on Mondays and opens an Issue with `ledgerlens summary`; `publish.yml` uploads the package to TestPyPI or PyPI, by hand only. The 3.9 jobs run on `ubuntu-24.04` (setup-python has no 3.9 for Ubuntu 26.04, `ubuntu-latest` since November 2026), the rest on `ubuntu-latest`; that holds while GitHub keeps 24.04 runners, and dropping 3.9 is the maintainer's call |
 | History | `docs/development-log.md`: each change's full record since v0.3.0 |
 
 ```bash
@@ -86,10 +86,14 @@ there.
   (CSV or Excel) into the ledger's columns through a mapping file. Every row is loaded or counted, the
   export's totals must agree to the cent, what it lacks is marked, and nothing is guessed. Detection
   is unchanged.
-- `ledgerlens dashboard` (`feat/dashboard-command`), the first piece of the packaging: the page is
+- `ledgerlens dashboard` (#65), the first piece of the packaging: the page is
   `ledgerlens.dashboard.page`, drawn afresh at each call, and the root `app.py` only calls it. The
   command answers this computer only. CI's test jobs leave the dashboard out of their coverage total,
   and its own job holds it to 97%. What the page shows is unchanged.
+- The package made fit to publish (`feat/publishable-package`), the second: the distribution is
+  `rio-ledger-lens`, its page on PyPI is `docs/pypi.md`, CI's `package` job builds it and uses the
+  wheel where there is no checkout (`.github/check_package.py`), and `publish.yml` uploads it by hand,
+  with no stored token. Nothing has been published. Detection is unchanged.
 
 **Decided by the maintainer, still in force:**
 
@@ -125,7 +129,8 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
 - **Next** — in the order the maintainer approved on 2026-12-23: a ledger loaded as an
   accounting system exports it (`docs/import-ledger.md`: what is left is the `qbo-journal` preset,
   which waits for a Journal and an Account List export from a sandbox company); then
-  packaging as `rio-ledger-lens` (the dashboard is in the package now) and the hosted demo; then
+  packaging as `rio-ledger-lens` (left: the first upload, which needs the maintainer's PyPI and
+  TestPyPI accounts, and a release to upload) and the hosted demo; then
   the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
@@ -133,7 +138,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1825 tests on 3.9 (1 skipped) / 1845 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1852 tests on 3.9 (2 skipped) / 1873 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
@@ -360,6 +365,10 @@ unhelpful. Say so wherever the number is quoted.
 - A review-schema change is a new numbered migration step in `review.py` built from frozen
   DDL literals, never from the live constants, so the step keeps doing what it did when it
   shipped; old-schema fixtures in the tests are DDL in code, never binary files.
+- Publishing waits for the maintainer's word each time, as a tag does: a version on PyPI can never
+  be uploaded again. TestPyPI first (`gh workflow run publish.yml -f index=testpypi`), then PyPI from
+  the release's tag. A file the package should carry is added to the lists in
+  `.github/check_package.py` on purpose.
 - `weekly.yml` and `claude.yml` run only from `main` (the weekly one on its schedule or by
   hand; `ci.yml` also runs on a pull request), so a change to them is checked by
   `tests/test_workflows.py` before it is pushed, and its commands are run by hand first. A

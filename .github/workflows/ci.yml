@@ -113,6 +113,28 @@ jobs:
           COVERAGE_CORE: sysmon
         run: pytest -rs --cov=ledgerlens.dashboard --cov-report=term-missing --cov-fail-under=97
 
+  # What publish.yml would upload, built and used as it does it: the wheel installed in a
+  # folder with no checkout, where a module or a data file left out of it is missed. The
+  # other jobs install the checkout itself, which has everything.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        run: |
+          python -m pip install --upgrade pip
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+
+      - name: Install it where there is no checkout, and use it
+        run: python .github/check_package.py dist
+
   # Rule 1 in CLAUDE.md: no ledgers, labels, workpapers, review databases or
   # secrets are ever committed. This checks file names in the final tree; the
   # committed eval rows are covered by a test in the test job, which rebuilds

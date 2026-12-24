@@ -1,0 +1,2 @@
+# setuptools adds tests/test*.py to a source archive by itself, without the fixtures they need.
+prune tests

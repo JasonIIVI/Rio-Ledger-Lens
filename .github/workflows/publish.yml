@@ -1,0 +1,96 @@
+# Publish rio-ledger-lens to TestPyPI, as a rehearsal, or to PyPI. By hand only.
+#
+#   gh workflow run publish.yml -f index=testpypi                (any branch, any time)
+#   gh workflow run publish.yml -f index=pypi --ref v1.6.0       (a release's tag, once)
+#
+# A version on PyPI can never be uploaded again, not even after it is deleted there, so:
+#   - PyPI takes only the tag that names the version in pyproject.toml.
+#   - A rehearsal is numbered after its run (1.6.0.dev7), so it uses up no version and
+#     can be repeated.
+#   - What is uploaded is the file that was checked: built and installed in one job,
+#     handed to the next, and never built again.
+#
+# No token is stored here or on GitHub. PyPI and TestPyPI each trust this repository, this
+# file's name and the environment named below (docs.pypi.org/trusted-publishers), and
+# hand the run a key that lasts minutes. Only the job that uploads may ask for it, and
+# that job runs no code from this repository or from a dependency.
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      index:
+        description: Where to publish
+        type: choice
+        options: [testpypi, pypi]
+        default: testpypi
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Settle the version
+        env:
+          INDEX: ${{ inputs.index }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
+          if [ "$INDEX" = pypi ]; then
+            if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+              echo "::error::PyPI takes the tag v$version, and this run is on $GITHUB_REF"
+              exit 1
+            fi
+          else
+            sed -i.bak "s/^version = .*/version = \"$version.dev$GITHUB_RUN_NUMBER\"/" pyproject.toml
+          fi
+          grep '^version = ' pyproject.toml
+
+      - name: Build
+        run: |
+          python -m pip install --upgrade pip
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+
+      - name: Install it where there is no checkout, and use it
+        run: python .github/check_package.py dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.index }}
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      # By commit, not by a name that can be moved: this step holds the key. It is v1.14.3.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          repository-url: ${{ inputs.index == 'pypi' && 'https://upload.pypi.org/legacy/' || 'https://test.pypi.org/legacy/' }}

@@ -33,7 +33,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import evaluate, jets, narrative_eval
+from . import __version__, evaluate, jets, narrative_eval
 from .benford import SMALL_SAMPLE_NOTE, benford_test, segmented_benford
 from .connectors import qbo
 from .connectors.tokens import (
@@ -1254,7 +1254,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
         print(f"error: there is no labels file at {args.labels}")
         return 2
     if find_spec("streamlit") is None:
-        print("error: the dashboard needs the 'streamlit' package: pip install -e '.[app]'")
+        print("error: the dashboard needs the 'streamlit' package: pip install 'streamlit>=1.49'")
         return 2
     script = Path(__file__).with_name("dashboard") / "app.py"
     print(f"Opening the dashboard on {ledger}. Ctrl+C here stops it.", flush=True)
@@ -1424,6 +1424,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="ledgerlens",
         description="Audit analytics over general ledger data.",
     )
+    # By the name on PyPI, where another project's package installs a `ledgerlens` command too.
+    parser.add_argument("--version", action="version", version=f"rio-ledger-lens {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     g = sub.add_parser("generate", help="build a labelled synthetic ledger")
@@ -1617,6 +1619,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     pd.set_option("display.width", 120)
     return args.func(args)
+
+
+def mcp_main() -> int:
+    """The ``ledgerlens-mcp`` command, which every install has and only the mcp extra can run."""
+    if find_spec("mcp") is None:  # on stderr: stdout is the protocol's
+        print("error: the MCP server needs Python 3.10 or later and the 'mcp' package: "
+              "pip install 'mcp>=2,<3'", file=sys.stderr)
+        return 2
+    from .mcp_server import main as serve
+
+    return serve()
 
 
 if __name__ == "__main__":  # pragma: no cover

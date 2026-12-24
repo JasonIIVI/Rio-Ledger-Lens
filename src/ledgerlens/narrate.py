@@ -571,7 +571,7 @@ class Narrator:
                 import anthropic
             except ImportError as exc:  # pragma: no cover - dependency is declared
                 raise NarrativeError(
-                    "the 'anthropic' package is required: pip install -e '.[llm]'"
+                    "the 'anthropic' package is required: pip install 'anthropic>=0.125'"
                 ) from exc
             # An organisation-level key must name a workspace on every request;
             # a workspace-scoped key needs nothing extra.

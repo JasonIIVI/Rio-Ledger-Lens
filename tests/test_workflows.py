@@ -33,6 +33,7 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 COMMANDS = {
     "ci.yml": ["generate", "test"],
     "claude.yml": [],
+    "publish.yml": [],
     "weekly.yml": ["generate", "test", "score", "summary", "summary"],
 }
 
@@ -640,18 +641,111 @@ def test_ci_runs_for_a_pull_request_a_push_to_main_and_by_hand():
         "  workflow_dispatch:"]
 
 
-def test_ci_has_these_four_jobs_and_nothing_set_for_all_of_them():
-    """Seven checks: the suite on three Pythons, the dashboard job on two, and the two gates.
+def test_ci_has_these_five_jobs_and_nothing_set_for_all_of_them():
+    """Eight checks: the suite on three Pythons, the dashboard job on two, the package, and the two gates.
     And no key at the top but the name, the triggers and the jobs: an `env`, a `defaults` or
     a `permissions` there changes every job without touching a line the pins above read (a
     PYTEST_ADDOPTS for the whole workflow, say). Whole lines, so a key that is quoted or
     carries a comment is read as well."""
     ci = uncommented(read("ci.yml"))
     assert re.findall(r"(?m)^(\S.*)$", ci) == ["name: CI", "on:", "jobs:"]
-    # Every line at the jobs' indent, whole: a fifth job's key may carry a comment, be
+    # Every line at the jobs' indent, whole: a sixth job's key may carry a comment, be
     # quoted, or hold the job in flow style on its own line.
     assert re.findall(r"(?m)^  (\S.*)$", ci.split("\njobs:\n", 1)[1]) == [
-        "test:", "dashboard:", "rule-1:", "detection-quality:"]
+        "test:", "dashboard:", "package:", "rule-1:", "detection-quality:"]
+
+
+BUILD_AND_CHECK = [
+    "      - name: Build",
+    "        run: |",
+    "          python -m pip install --upgrade pip",
+    "          pip install build twine",
+    "          python -m build",
+    "          twine check --strict dist/*",
+    "      - name: Install it where there is no checkout, and use it",
+    "        run: python .github/check_package.py dist",
+]
+
+
+def test_ci_builds_and_uses_the_package_as_the_publishing_workflow_does():
+    """What is published was built and checked by these lines, and so was every pull request."""
+    assert as_run(job(read("ci.yml"), "package")) == [
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: actions/checkout@v7",
+        "      - uses: actions/setup-python@v7",
+        "        with:",
+        '          python-version: "3.12"',
+        *BUILD_AND_CHECK,
+    ]
+    build = as_run(job(read("publish.yml"), "build"))
+    start = build.index(BUILD_AND_CHECK[0])
+    assert build[start:start + len(BUILD_AND_CHECK)] == BUILD_AND_CHECK
+    assert build[start + len(BUILD_AND_CHECK):] == [
+        "      - uses: actions/upload-artifact@v7",
+        "        with:",
+        "          name: dist",
+        "          path: dist/",
+        "          if-no-files-found: error",
+    ]
+
+
+def test_publishing_is_by_hand_and_only_the_upload_can_ask_for_a_key():
+    """The job that builds runs this repository's code and its dependencies', so it can ask for
+    no key; the job that can runs neither, and uploads the files it was handed."""
+    text = uncommented(read("publish.yml"))
+    assert re.findall(r"(?m)^(\S.*)$", text) == ["name: Publish", "on:", "permissions: {}", "concurrency:", "jobs:"]
+    assert block(text, "on") == [
+        "  workflow_dispatch:", "    inputs:", "      index:", "        description: Where to publish",
+        "        type: choice", "        options: [testpypi, pypi]", "        default: testpypi"]
+    assert re.findall(r"(?m)^  (\S.*)$", text.split("\njobs:\n", 1)[1]) == ["build:", "publish:"]
+    assert "secrets." not in text and text.count("id-token") == 1
+    build = job(text, "build")
+    assert "    permissions:\n      contents: read\n    steps:" in build and "persist-credentials: false" in build
+    assert as_run(job(text, "publish")) == [
+        "    needs: build",
+        "    runs-on: ubuntu-latest",
+        "    timeout-minutes: 10",
+        "    environment: ${{ inputs.index }}",
+        "    permissions:",
+        "      id-token: write",
+        "    steps:",
+        "      - uses: actions/download-artifact@v8",
+        "        with:",
+        "          name: dist",
+        "          path: dist/",
+        "      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086",
+        "        with:",
+        "          repository-url: ${{ inputs.index == 'pypi' && 'https://upload.pypi.org/legacy/' "
+        "|| 'https://test.pypi.org/legacy/' }}",
+    ]
+
+
+@pytest.mark.parametrize("index, ref, becomes", [
+    ("pypi", "refs/tags/v{}", "{}"),
+    ("pypi", "refs/heads/main", None),          # a branch, whatever it holds
+    ("pypi", "refs/heads/v{}", None),           # a branch named like the tag
+    ("pypi", "refs/tags/v0.0.1", None),         # another version's tag
+    ("testpypi", "refs/heads/main", "{}.dev41"),
+    ("testpypi", "refs/tags/v{}", "{}.dev41"),  # a rehearsal never uses up the version itself
+])
+def test_pypi_takes_only_the_tag_of_the_version_and_a_rehearsal_takes_its_own_number(tmp_path, index, ref, becomes):
+    """The step itself, run on a copy of this pyproject.toml."""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("no bash here")
+    version = re.search(r'(?m)^version = "(.+)"$', (WORKFLOWS.parents[1] / "pyproject.toml").read_text()).group(1)
+    shutil.copy(WORKFLOWS.parents[1] / "pyproject.toml", tmp_path / "pyproject.toml")
+    lines = as_run(job(read("publish.yml"), "build"))
+    at = lines.index("      - name: Settle the version")
+    assert lines[at + 1:at + 4] == ["        env:", "          INDEX: ${{ inputs.index }}", "        run: |"]
+    script = "\n".join(line[10:] for line in lines[at + 4:lines.index("      - name: Build")])
+    run = subprocess.run([bash, "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True,
+                         env={"PATH": os.environ["PATH"], "INDEX": index, "GITHUB_REF": ref.format(version),
+                              "GITHUB_RUN_NUMBER": "41"})
+    now = re.findall(r'(?m)^version = "(.+)"$', (tmp_path / "pyproject.toml").read_text())
+    assert (run.returncode == 0) is (becomes is not None), run.stdout + run.stderr
+    assert now == [(becomes or "{}").format(version)]
 
 
 def test_the_two_gates_are_these_lines_outside_their_scripts():
