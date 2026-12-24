@@ -17,7 +17,7 @@ Audit analytics over general ledger data. Read this before changing anything.
 | History | `docs/development-log.md`: each change's full record since v0.3.0 |
 
 ```bash
-source ~/.venvs/ledgerlens/bin/activate && pytest -q && ruff check src tests app.py && mypy
+source ~/.venvs/ledgerlens/bin/activate && pytest -q && ruff check src tests app.py demo && mypy
 source ~/.venvs/ledgerlens312/bin/activate && pytest -q && mypy   # also runs the MCP tests
 ```
 
@@ -90,10 +90,14 @@ there.
   `ledgerlens.dashboard.page`, drawn afresh at each call, and the root `app.py` only calls it. The
   command answers this computer only. CI's test jobs leave the dashboard out of their coverage total,
   and its own job holds it to 97%. What the page shows is unchanged.
-- The package made fit to publish (`feat/publishable-package`), the second: the distribution is
+- The package made fit to publish (#66), the second: the distribution is
   `rio-ledger-lens`, its page on PyPI is `docs/pypi.md`, CI's `package` job builds it and uses the
   wheel where there is no checkout (`.github/check_package.py`), and `publish.yml` uploads it by hand,
   with no stored token. Nothing has been published. Detection is unchanged.
+- The live demo's script (`feat/live-demo`), the third: `demo/app.py` calls `dashboard.page(demo=...)`,
+  which draws no path box, reads no `.env` and asks for no note whatever key the server holds. It
+  makes the default ledger, shows the eval's committed notes, and gives each visit its own review
+  database. It is not hosted yet. The dashboard as it was is unchanged.
 
 **Decided by the maintainer, still in force:**
 
@@ -130,7 +134,8 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   accounting system exports it (`docs/import-ledger.md`: what is left is the `qbo-journal` preset,
   which waits for a Journal and an Account List export from a sandbox company); then
   packaging as `rio-ledger-lens` (left: the first upload, which needs the maintainer's PyPI and
-  TestPyPI accounts, and a release to upload) and the hosted demo; then
+  TestPyPI accounts, and a release to upload) and the hosted demo (left: the maintainer deploys `demo/app.py`, and its link goes
+  in the README); then
   the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
@@ -138,7 +143,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1852 tests on 3.9 (2 skipped) / 1873 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
+- 1859 tests on 3.9 (2 skipped) / 1880 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
@@ -188,7 +193,8 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 | `connectors/qbo.py` | QuickBooks Online: `QboConfig` (`QBO_*`), transports (urllib, `RecordedTransport` replay, sanitizing `Recorder`), OAuth (`QboAuth`, `CallbackServer`), `QboClient` (refresh, throttling, paging), and the mapping into the ledger contract (`pull`, `PullStats`, `write_identity`); HTTP, OAuth and the callback server on the standard library, the mapping on pandas |
 | `connectors/tokens.py` | QuickBooks token store: `~/.config/ledgerlens/qbo-<environment>-<realm>.json` (`$XDG_CONFIG_HOME/ledgerlens/` when set; `$LEDGERLENS_TOKEN_DIR` overrides both), mode 600, a record only for the realm its file names, refuses any path inside a git checkout; stdlib |
 | `cli.py` | `generate` / `test` / `score` / `benford` / `report` / `summary` / `sample` / `narrate` / `adopt-legacy` / `eval-narratives` / `qbo-auth` / `pull-qbo` / `import-ledger` / `dashboard` |
-| `dashboard/` | Streamlit dashboard: queue, note, decision form, history. `page()` in `__init__.py` draws it; what one run must remember is a `_Run`, never a module name, because a server's sessions share the module. `app.py` is the script the command has Streamlit run; the root `app.py` is the one for a checkout |
+| `dashboard/` | Streamlit dashboard: queue, note, decision form, history. `page()` in `__init__.py` draws it; what one run must remember is a `_Run`, never a module name, because a server's sessions share the module. `app.py` is the script the command has Streamlit run; the root `app.py` is the one for a checkout. `page(demo=...)` is the page open to anyone: a control added to the page that opens a file, spends money or shows another visitor's rows is not drawn there (`tests/test_demo.py`) |
+| `demo/app.py` | the hosted demo, on Streamlit Community Cloud from `main`: it reads the package from the checkout, and `demo/requirements.txt` (held to `pyproject.toml` by a test) is what the host installs |
 
 ## Rules that must not be broken
 
@@ -314,7 +320,7 @@ unhelpful. Say so wherever the number is quoted.
   from 17 (pandas 2.3 and 3.0 alike), and the order it gave tied lines differed between a Mac
   and the x86-64 Linux runners. A table that cannot reach 17 rows (the dashboard's four
   agreement counts) may rest on that.
-- Run `ruff check src tests app.py`, `mypy` and the test suite in both venvs before every
+- Run `ruff check src tests app.py demo`, `mypy` and the test suite in both venvs before every
   commit.
 - `src/` has no `assert`, no `cast` and no `# type: ignore`. Where mypy cannot see that a
   value is there, test the value itself: `if df is None:` after a helper that returns a
