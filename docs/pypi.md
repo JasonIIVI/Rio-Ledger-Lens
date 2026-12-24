@@ -29,8 +29,18 @@ worked example.
 ## What leaves your computer
 
 Nothing, unless you ask for it. The tests, the workpaper and the dashboard run on your machine.
-Two features send data out, each behind a credential you supply: a Claude note sends the text of the
-entry it explains to the Claude API, and a QuickBooks Online pull talks to Intuit.
+Three features send data out:
+
+1. A Claude note sends the text of the entry it explains to the Claude API, with your API key.
+2. A QuickBooks Online pull talks to Intuit, with your sign-in.
+3. The MCP server gives Claude Desktop the entries you ask about: names, descriptions and amounts.
+   Claude Desktop sends them to Anthropic as part of your conversation. LedgerLens asks for no key
+   for this, so connect it only to a ledger you may share that way.
+
+## Where it runs
+
+Python 3.9 or later, on macOS and Linux. It is not tested on Windows, and the QuickBooks Online pull
+is refused there, because its sign-in is kept in a folder that only your account can read.
 
 ## Extras
 

@@ -3,6 +3,8 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -2945,7 +2947,7 @@ def server(monkeypatch, tmp_path):
         monkeypatch.delenv(name)
     stand_in = Server()
     monkeypatch.setattr(cli.subprocess, "Popen", stand_in)
-    monkeypatch.setattr(cli, "find_spec", lambda name: object())
+    monkeypatch.setattr(cli.metadata, "version", lambda name: "1.49.0")
     return stand_in
 
 
@@ -2956,12 +2958,33 @@ def server(monkeypatch, tmp_path):
     (["data/company.csv", "--labels", "data/known.csv", "--db", "r.sqlite"], ["data/company.csv", "data/known.csv", "r.sqlite"]),
     (["--labels", "data/known.csv"], ["data/ledger.csv", "data/known.csv", "data/review.sqlite"])])
 def test_dashboard_opens_the_packaged_page_on_the_paths_given(server, capsys, argv, opened):
+    from ledgerlens import cli
+
     assert main(["dashboard", *argv]) == 0
     *streamlit, script, dashes = server.command[:-3]
-    assert streamlit[1:] == ["-m", "streamlit", "run"] and dashes == "--" and server.command[-3:] == opened
+    assert streamlit == [sys.executable, "-c", cli._STREAMLIT, "run"] and dashes == "--" and server.command[-3:] == opened
     script = Path(script)
     assert script.is_file() and script.parts[-3:] == ("ledgerlens", "dashboard", "app.py")
     assert opened[0] in capsys.readouterr().out
+
+
+def test_dashboard_runs_no_file_of_the_folder_it_is_started_in(tmp_path):
+    """`python -m` and `python -c` look for a module in the working folder first, and that is
+    where a stranger's export was unpacked. A stand-in for Streamlit, so this runs without it."""
+    from ledgerlens import cli
+
+    package, folder = tmp_path / "site" / "streamlit" / "web", tmp_path / "folder"
+    package.mkdir(parents=True)
+    folder.mkdir()
+    for init in (package.parent, package):
+        (init / "__init__.py").write_text("")
+    (package / "cli.py").write_text(
+        "import calendar, sys\ndef main(prog_name): print(prog_name, sys.argv[1:], hasattr(calendar, 'monthrange'))\n")
+    for name in ("calendar.py", "streamlit.py"):
+        (folder / name).write_text("raise SystemExit('a file of the working folder ran')\n")
+    run = subprocess.run([sys.executable, "-c", cli._STREAMLIT, "run", "x"], cwd=folder, text=True, capture_output=True,
+                         env={**os.environ, "PYTHONPATH": str(tmp_path / "site")})
+    assert (run.returncode, run.stdout) == (0, "streamlit ['run', 'x'] True\n"), run.stderr
 
 
 def test_dashboard_answers_this_computer_only_unless_the_environment_says_otherwise(server, monkeypatch):
@@ -2991,10 +3014,18 @@ def test_dashboard_starts_nothing_on_a_file_that_is_not_there(server, capsys, ar
     assert capsys.readouterr().out == said and server.command is None
 
 
-def test_dashboard_says_what_is_missing(server, monkeypatch, capsys):
+@pytest.mark.parametrize("installed", [None, "1.48.1", "0.89.0"])
+def test_dashboard_says_what_is_missing(server, monkeypatch, capsys, installed):
+    """No Streamlit, or one from before the version pyproject.toml asks for: beside an install
+    made without the app extra, pip leaves an old one as it is."""
     from ledgerlens import cli
 
-    monkeypatch.setattr(cli, "find_spec", lambda name: None)
+    def version(name):
+        if installed is None:
+            raise cli.metadata.PackageNotFoundError(name)
+        return installed
+
+    monkeypatch.setattr(cli.metadata, "version", version)
     assert main(["dashboard"]) == 2
     assert "pip install" in capsys.readouterr().out and server.command is None
     Path("data/ledger.csv").unlink()

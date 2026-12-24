@@ -125,6 +125,14 @@ def test_a_visit_from_the_day_before_is_cleared_and_todays_is_not():
     assert not old.exists() and Path(today.session_state["demo_db"]).exists()
 
 
+def test_a_file_that_goes_while_the_old_ones_are_cleared_stops_no_visit(monkeypatch):
+    """Another visit's journal, or an old file that another new visit cleared first."""
+    folder = Path(visit().session_state["demo_db"]).parent
+    listed = Path.iterdir
+    monkeypatch.setattr(Path, "iterdir", lambda self: iter([*listed(self), *([folder / "gone.sqlite-journal"] if self == folder else [])]))
+    visit()
+
+
 def test_the_host_installs_what_the_package_and_the_dashboard_need():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     needed = re.findall(r'(?m)^  "([^"]+)",$', re.search(r"(?ms)^dependencies = \[\n(.*?)^\]", pyproject).group(1))

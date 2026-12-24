@@ -19,7 +19,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 
 import streamlit as st
@@ -41,7 +41,8 @@ from ledgerlens.review import ReviewStore  # noqa: E402
 
 BANNER = (
     "**Synthetic data:** a made-up company's ledger. To record a decision, type any name in the "
-    "sidebar. It shows in this browser tab only and a reload clears it, so type nothing private. "
+    "sidebar. It shows in this browser tab only, and a reload starts over. The server keeps it for "
+    "a day or more, so type nothing private. "
     "Claude wrote the notes beforehand, for some of the entries. "
     "[Code, method and limits](https://github.com/JasonIIVI/Rio-Ledger-Lens)"
 )
@@ -86,8 +87,9 @@ def own_database(folder: Path) -> Path:
     """This visit's review database: a copy of the notes, made at its first run."""
     if "demo_db" not in st.session_state:
         for old in (folder / "visits").iterdir():
-            if time.time() - old.stat().st_mtime > VISITS_KEPT:
-                old.unlink(missing_ok=True)
+            with suppress(FileNotFoundError):  # another visit's journal, or one it cleared first
+                if time.time() - old.stat().st_mtime > VISITS_KEPT:
+                    old.unlink()
         with tempfile.NamedTemporaryFile(dir=folder / "visits", suffix=".sqlite", delete=False) as file:
             st.session_state["demo_db"] = file.name
         shutil.copyfile(folder / "notes.sqlite", st.session_state["demo_db"])

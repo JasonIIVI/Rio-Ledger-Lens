@@ -28,7 +28,7 @@ import textwrap
 import warnings
 import webbrowser
 from datetime import date, datetime
-from importlib.util import find_spec
+from importlib import metadata
 from pathlib import Path
 
 import pandas as pd
@@ -1241,6 +1241,21 @@ _DASHBOARD_SETTINGS = {
 }
 
 
+#: `python -m streamlit`, but for one thing: Python puts the working folder first on the import
+#: path of both, so a `calendar.py` unpacked beside an export ran in place of Python's own.
+_STREAMLIT = ("import sys; sys.path[:] = [folder for folder in sys.path if folder]; "
+              "from streamlit.web.cli import main; main(prog_name='streamlit')")
+
+
+def _streamlit_will_do() -> bool:
+    """Whether Streamlit is here and as new as the app extra asks (pip leaves an old one as it is
+    when the package is installed without the extra)."""
+    try:
+        return tuple(int(part) for part in metadata.version("streamlit").split(".")[:2]) >= (1, 49)
+    except metadata.PackageNotFoundError:
+        return False
+
+
 def cmd_dashboard(args: argparse.Namespace) -> int:
     """Open the review dashboard in the browser, on this computer alone."""
     ledger, labels = args.ledger, args.labels or ""
@@ -1253,12 +1268,12 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     if args.labels and not Path(args.labels).is_file():
         print(f"error: there is no labels file at {args.labels}")
         return 2
-    if find_spec("streamlit") is None:
+    if not _streamlit_will_do():
         print("error: the dashboard needs the 'streamlit' package: pip install 'streamlit>=1.49'")
         return 2
     script = Path(__file__).with_name("dashboard") / "app.py"
     print(f"Opening the dashboard on {ledger}. Ctrl+C here stops it.", flush=True)
-    with subprocess.Popen([sys.executable, "-m", "streamlit", "run", str(script), "--", ledger, labels, args.db],
+    with subprocess.Popen([sys.executable, "-c", _STREAMLIT, "run", str(script), "--", ledger, labels, args.db],
                           env={**_DASHBOARD_SETTINGS, **os.environ}) as server:
         try:
             return server.wait()
@@ -1623,12 +1638,12 @@ def main(argv: list[str] | None = None) -> int:
 
 def mcp_main() -> int:
     """The ``ledgerlens-mcp`` command, which every install has and only the mcp extra can run."""
-    if find_spec("mcp") is None:  # on stderr: stdout is the protocol's
+    try:
+        from .mcp_server import main as serve
+    except ImportError as exc:  # no SDK, or its first version; on stderr: stdout is the protocol's
         print("error: the MCP server needs Python 3.10 or later and the 'mcp' package: "
-              "pip install 'mcp>=2,<3'", file=sys.stderr)
+              f"pip install 'mcp>=2,<3' ({exc})", file=sys.stderr)
         return 2
-    from .mcp_server import main as serve
-
     return serve()
 
 

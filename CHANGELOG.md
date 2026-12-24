@@ -14,19 +14,21 @@ them together with the caveat they need.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-25
+
 ### Added
 - A live demo that can be hosted, `demo/app.py`: the dashboard on a synthetic ledger it makes itself,
-  with no path to open and no API key. Each visit has a review database of its own.
+  with no path to open and no API key. Each visit has a review database of its own (#67).
 - The package can be published to PyPI, as `rio-ledger-lens`, with a page of its own there
-  (`docs/pypi.md`). `ledgerlens --version` prints that name and the version.
+  (`docs/pypi.md`). `ledgerlens --version` prints that name and the version (#66).
 - `ledgerlens dashboard` opens the review dashboard in the browser, on the ledger `generate` wrote
   or the one you name, with `--labels` and `--db`. The dashboard is now part of the package, so an
   installed copy has it. Started this way it answers this computer only and reports no usage
-  statistics; `streamlit run app.py` still works from a checkout, on Streamlit's own defaults.
+  statistics; `streamlit run app.py` still works from a checkout, on Streamlit's own defaults (#65).
 - `ledgerlens import-ledger` brings in a ledger as an accounting system exports it, `.csv` or
   `.xlsx`, through a mapping file that says which column is which. Every row is loaded or
   counted, the export's own totals must agree to the cent, and what the export does not have is
-  marked, so the tests that turn on it say they did not run.
+  marked, so the tests that turn on it say they did not run (#64).
 - A test that could not run says so. When a ledger does not record what a test turns on (the
   time of entry, the user, a `source` or `account_type` spelled as the README lists it), `test`,
   `score`, `summary`, the workpaper, the dashboard and the MCP server name the test, say "not
@@ -34,27 +36,30 @@ them together with the caveat they need.
   `entered_at_basis` and `created_by_known`, mark a value that stands in for one nobody
   recorded, and a QuickBooks pull writes them. The model tier holds a feature built from
   such a value at the middle and names it. The workpaper and the prompt a note is written from say
-  "not recorded" in place of a stand-in time. A ledger that records everything prints what it did.
+  "not recorded" in place of a stand-in time. A ledger that records everything prints what it did (#63).
 - The README lists the fourteen columns a ledger of your own needs, with an example entry and
-  what is refused.
+  what is refused (#61).
 
 ### Changed
 - The package is named `rio-ledger-lens`; the command and the import are still `ledgerlens`. pip
   takes the new name for another package, so run `pip uninstall ledgerlens` before installing a
-  newer checkout over an older one.
-- `ledgerlens-mcp` without the MCP SDK says what to install, where it was a traceback, and the
-  other two such messages name the package to install, not a checkout's extra.
+  newer checkout over an older one (#66).
+- `ledgerlens-mcp` without the MCP SDK, or with its first version, says what to install, where it
+  was a traceback, and the other two such messages name the package to install, not a checkout's
+  extra (#66, #68).
+- The README says that what the MCP server returns becomes part of the conversation, which Claude
+  Desktop sends to Anthropic (#68).
 - In `summary --format json` and the MCP summary, `flags_by_test` is null for a test that did not
   run, where it was 0. Both carry `coverage_gaps` and `coverage_note`, the JSON summary's
   `model_tier` lists the features held at the middle in `unrecorded`, and the MCP explain tool
-  names the tests that could not judge the entry in `tests_not_judged`.
+  names the tests that could not judge the entry in `tests_not_judged` (#63).
 - An entry whose time a QuickBooks pull estimated is left out of the tests that turn on the part
   that was not recorded. A pull made before this version does not say which part that was, so
-  its estimated entries are left out of JET-02, JET-03 and JET-04 until it is pulled again.
+  its estimated entries are left out of JET-02, JET-03 and JET-04 until it is pulled again (#63).
 
 ### Fixed
 - The dashboard's Benford chart sets the observed and the expected share of each first digit
-  side by side. It stacked one on the other, so the two could not be compared by eye.
+  side by side. It stacked one on the other, so the two could not be compared by eye (#62).
 
 ## [1.4.0] - 2026-12-09
 
@@ -300,7 +305,8 @@ twelve journal-entry tests, Benford analysis and the evaluation harness.
 - A Streamlit review dashboard (#1).
 - An Excel workpaper (#1).
 
-[Unreleased]: https://github.com/JasonIIVI/Rio-Ledger-Lens/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/JasonIIVI/Rio-Ledger-Lens/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.5.0
 [1.4.0]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.4.0
 [1.3.0]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.3.0
 [1.2.2]: https://github.com/JasonIIVI/Rio-Ledger-Lens/releases/tag/v1.2.2

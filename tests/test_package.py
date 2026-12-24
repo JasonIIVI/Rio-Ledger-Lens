@@ -7,6 +7,7 @@ import re
 import shlex
 import sys
 import tarfile
+import types
 import zipfile
 from pathlib import Path
 
@@ -40,12 +41,15 @@ def test_the_pythons_it_names_are_the_ones_ci_runs(capsys):
     assert done.value.code == 0 and capsys.readouterr().out == f"rio-ledger-lens {ledgerlens.__version__}\n"
 
 
-def test_what_an_install_without_an_extra_is_told_to_add_is_what_the_extra_adds(monkeypatch, capsys):
+@pytest.mark.parametrize("mcp", [None, types.ModuleType("mcp")], ids=["no SDK", "one without its v2 server"])
+def test_what_an_install_without_an_extra_is_told_to_add_is_what_the_extra_adds(monkeypatch, capsys, mcp):
     """Named by the package, not by the extra: true in a checkout and in an installed copy."""
     source = {name: (ROOT / "src" / "ledgerlens" / f"{name}.py").read_text(encoding="utf-8") for name in ("cli", "narrate")}
     assert f"pip install '{extra('app').strip(chr(34))}'" in source["cli"]
     assert f"pip install '{extra('llm').strip(chr(34))}'" in source["narrate"]
-    monkeypatch.setattr(cli, "find_spec", lambda name: None)
+    for name in [name for name in sys.modules if name == "ledgerlens.mcp_server" or name.split(".")[0] == "mcp"]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "mcp", mcp)
     assert cli.mcp_main() == 2
     said = capsys.readouterr()
     assert said.out == "" and f"pip install '{extra('mcp').strip(chr(34)).split(';')[0]}'" in said.err
@@ -73,6 +77,15 @@ def test_the_page_on_pypi_can_be_followed_from_there():
     assert "mermaid" not in PAGE and "](docs/" not in PAGE and "<" not in PAGE
 
 
+def test_the_page_names_everything_that_sends_a_ledgers_text_out():
+    """The extras that talk to a service, and the connector: a new one is added to the page on purpose."""
+    leaves = PAGE.split("## What leaves your computer")[1].split("## ")[0]
+    assert "Three features" in leaves
+    for named in ("Claude note", "QuickBooks Online pull", "Claude Desktop"):
+        assert named in leaves, named
+    assert "OS Independent" not in PYPROJECT and "Windows" in PAGE  # CI runs Linux, the maintainer a Mac
+
+
 def test_the_commands_on_the_page_are_ones_the_package_has():
     script = re.search(r"(?s)```bash\n(.*?)```", PAGE).group(1).splitlines()
     argv = [shlex.split(line, comments=True) for line in script if line]
@@ -85,7 +98,7 @@ def test_the_commands_on_the_page_are_ones_the_package_has():
 
 def test_the_page_quotes_no_detection_figure():
     """They are partly circular, and the README gives each with its caveat."""
-    prose = PAGE.replace("Python 3.10", "Python")
+    prose = re.sub(r"Python 3\.\d+", "Python", PAGE)
     assert not re.search(r"\d\.\d|\d ?%|precision|recall", prose) and "partly\ncircular" in PAGE
 
 

@@ -951,7 +951,11 @@ No tool records a decision. That is deliberate: the model explains and suggests,
 decides, and the API surface says so. The server also opens the review database on a read-only
 SQLite connection, so it could not write a decision even if a tool tried.
 
-The MCP SDK needs Python 3.10+, so use an interpreter that new enough for this part:
+What a tool returns leaves your computer: the entries you ask about, with their names, descriptions
+and amounts, become part of the conversation, and Claude Desktop sends that to Anthropic. LedgerLens
+asks for no key for this, so connect it only to a ledger you may share that way.
+
+The MCP SDK needs Python 3.10+, so use an interpreter that is new enough for this part:
 
 ```bash
 python3.12 -m venv ~/.venvs/ledgerlens-mcp && source ~/.venvs/ledgerlens-mcp/bin/activate
@@ -1059,8 +1063,11 @@ flowchart LR
 - [x] **Week 7** — a separate realistic ledger of multi-line activity (`generate --realistic`),
       entries of more than two lines read by their account pairs, and the realistic ledger
       measured once after the code was frozen, as registered beforehand (v1.4.0)
-- [ ] **Next** — a preset for the QuickBooks Journal report, so `import-ledger` needs no mapping file
-      for it, then packaging under a new distribution name, with a hosted demo on synthetic data
+- [x] **Real ledgers and packaging** — `import-ledger` for an accounting system's export, outputs
+      that name a test the ledger could not support, `ledgerlens dashboard`, and a package that installs
+      and runs without a checkout (v1.5.0)
+- [ ] **Next** — the first upload to PyPI, the demo on synthetic data hosted, and a preset for the
+      QuickBooks Journal report, so `import-ledger` needs no mapping file for it
 
 What each release changed, the fixes of v1.2.1 and v1.2.2 included, is summarised in
 [CHANGELOG.md](CHANGELOG.md), which links to every release's full notes.

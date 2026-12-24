@@ -163,7 +163,7 @@ earlier total.
 | 2 | `import-ledger` with a mapping file, CSV and Excel | pull request 1 |
 | 3 | The `qbo-journal` preset and the account list | a Journal and an Account List export from a QuickBooks sandbox company |
 
-v1.5.0 follows the third.
+v1.5.0 carries the first two. The third follows in a later release.
 
 The ledger is written beside its destination, read back and compared, and only then moved into place.
 
