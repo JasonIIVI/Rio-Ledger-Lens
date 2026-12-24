@@ -77,6 +77,8 @@ async def test_every_tool_is_registered_and_read_only(client):
     # whose controls JET-12 and JET-06 judged, said before a flag of theirs is read into
     assert ("the synthetic demo company's when source is null, in which case say so before reading "
             "anything into a JET-12 or JET-06 flag") in " ".join(mcp_server.INSTRUCTIONS.split())
+    # a test that did not run is not read as one that found nothing
+    assert "never call that a clean result" in " ".join(mcp_server.INSTRUCTIONS.split())
 
 
 @pytest.mark.anyio

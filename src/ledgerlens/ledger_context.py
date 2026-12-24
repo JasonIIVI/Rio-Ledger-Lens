@@ -227,6 +227,8 @@ class LedgerContext:
         flagged = c["risk_score"] > 0
         by_test = s.flags.groupby("test_id").size() if not s.flags.empty else pd.Series(dtype=int)
         agreement = c["agreement"].value_counts()
+        found = jets.gaps(s.lines)
+        not_run = {gap.test_id for gap in found if gap.state == jets.NOT_RUN}
         return {
             "entries": int(len(c)),
             "lines": int(len(s.lines)),
@@ -236,15 +238,19 @@ class LedgerContext:
             "flags_raised": int(len(s.flags)),
             # Every test and every way the tiers can relate, zeros included and in a
             # fixed order: a reader comparing two runs has to be able to tell "did not
-            # fire" from "was not run". Both count rows of their own kind: flags_by_test
+            # fire" (0) from "was not run" (None). Both count rows of their own kind: flags_by_test
             # counts flags (one entry can raise several), tier_agreement counts entries.
             # A key neither list names is kept, after the fixed ones, so a later test or
             # tier relation counts toward the total above it whatever it is called (a
             # missing key would not: groupby and value_counts drop it before this sees it).
             "flags_by_test": {
-                **{test_id: int(by_test.get(test_id, 0)) for test_id in jets.REGISTRY},
+                **{test_id: None if test_id in not_run else int(by_test.get(test_id, 0))
+                   for test_id in jets.REGISTRY},
                 **{str(k): int(v) for k, v in by_test.items() if k not in jets.REGISTRY},
             },
+            # The tests that did not run, or ran on some entries only, and what the ledger lacks.
+            "coverage_note": jets.GAPS_NOTE if found else None,
+            "coverage_gaps": [gap.as_dict() for gap in found],
             "tier_agreement": {
                 **{name: int(agreement.get(name, 0)) for name in AGREEMENTS},
                 **{str(k): int(v) for k, v in agreement.items() if k not in AGREEMENTS},
@@ -308,6 +314,9 @@ class LedgerContext:
             "entry": entry,
             "lines": records(lines, LINE_COLUMNS),
             "flags": records(flags, FLAG_COLUMNS),
+            # Tests with no flag here because they could not judge the entry, not because it passed.
+            "tests_not_judged": sorted(test_id for test_id, ids in jets.unjudged(s.lines).items()
+                                       if entry_id in ids),
             "narrative": store.get_narrative(entry_id) if store else None,
             "narrative_history": store.narrative_versions(entry_id) if store else [],
             "decisions": records(store.history(entry_id), DECISION_COLUMNS) if store else [],

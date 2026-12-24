@@ -544,7 +544,8 @@ re-grade them.
 
 A ledger is a CSV with one row per journal line and these fourteen columns, under these names.
 There is no column mapping yet, so an accounting system's export has to be renamed and reshaped
-into them first. A missing column is refused by name, and other columns are left alone.
+into them first. A missing column is refused by name. Other columns are left alone, but for the
+marks described below the example.
 
 | Column | What it holds | Which tests read it |
 |---|---|---|
@@ -574,12 +575,21 @@ JE-1001,2,2026-03-31,2026-03-31 16:42:00,2026,3,1000,Cash - Operating,Asset,Marc
 - **A cell no test can read is refused**, with its column, how many rows and the first of them: a
   blank where one is not allowed, an amount written `1,234.00`, a time with a zone, a date in
   another format from the rest of its column. `YYYY-MM-DD` is the safe way to write a date.
-- **`source` and `account_type` are matched exactly, and their spelling is not checked.** A
-  ledger that says `manual` or `Income` loads without a word, and JET-05 then finds nothing
-  (nor does JET-12, for `manual`). Use the values above as they are written.
-- **Do not fill in what the export does not have and then trust the result.** With an invented
-  `entered_at`, JET-02 to JET-04 test the invention, and with one `created_by` for everyone
-  JET-12 passes or flags every manual entry alike.
+- **`source` and `account_type` are matched exactly.** A ledger that says `manual` or `Income`
+  loads, but JET-05 (and JET-12, for `manual`) cannot judge those entries, and every output says
+  so. Use the values above as they are written.
+- **Say what the export does not have, instead of filling it in silently.** A cell in the table
+  above still needs a value, so write a stand-in and mark it in one of two extra columns.
+  `entered_at_basis` is `time` (as recorded), `date` (the day is recorded, the time of day is
+  not: JET-03 leaves the entry out) or `none` (neither is: JET-02, JET-03 and JET-04 do).
+  `created_by_known` is `true` or `false` (JET-12 leaves a manual entry out). A mark that cannot
+  be read is refused, as is an `entered_at_estimated` that is neither (a QuickBooks pull writes
+  that one too). Without these columns the ledger is taken at its word.
+- **A test that could not run says so.** `test`, `score`, `summary`, `report`, `narrate`, the
+  dashboard and the MCP server list each test that did not run, or ran on some entries only, with
+  how many entries lack what. The counts of flags by test show "not run" for one that did not,
+  never 0. The model tier holds a feature built from a missing value at the middle and names it,
+  and neither the workpaper nor a note's prompt gives a stand-in time as the time of entry.
 - **State the company's controls**, or JET-06 and JET-12 test it against the synthetic
   company's: see [Set a company's controls](#set-a-companys-controls).
 - **Real books stay out of git.** Keep them outside the checkout or under `data/`, whose CSVs
@@ -623,7 +633,9 @@ What the pull does, and what it cannot know:
   has none. The entry time is the entity's `CreateTime`; for other transactions it is the
   report's create date (a full timestamp in the sandbox; when a transaction's rows differ,
   the earliest date any row gives, a time of day preferred within that day), and where only a
-  date is given the time is estimated at noon and the line is marked `entered_at_estimated`.
+  date is given the time is estimated at noon and the line is marked: `entered_at_estimated`,
+  with `entered_at_basis` saying whether the day was recorded and `created_by_known` whether the
+  user was, so the tests that turn on what is missing leave the entry out and say so.
   QuickBooks writes both with the company's offset, so they are used as given. `QBO_TIMEZONE`
   converts both, so set it only to the company's own zone (a report time with no offset is
   taken to be in it already); the pull warns if a time arrives in UTC without it, and about
@@ -832,6 +844,7 @@ The scored ledger is exposed as an MCP server with six read-only tools: summary,
 review status, keyed to the ledger being served with counts of what the same file holds for
 other ledgers. "What are the ten riskiest entries in Q4 2025 and why" becomes one tool call
 that returns every reason, both scores, and the reviewer's note and decision where they exist.
+A test the ledger could not support has a null count in the summary, beside the reason.
 
 No tool records a decision. That is deliberate: the model explains and suggests, a person
 decides, and the API surface says so. The server also opens the review database on a read-only

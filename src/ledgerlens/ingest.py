@@ -21,7 +21,16 @@ import numpy as np
 import pandas as pd
 from pandas.tseries.api import guess_datetime_format
 
-from .schema import DERIVED_COLUMNS, REQUIRED_COLUMNS, is_us_holiday
+from .schema import (
+    ACCOUNT_TYPES,
+    DERIVED_COLUMNS,
+    ENTERED_AT_BASES,
+    MARK_COLUMNS,
+    REQUIRED_COLUMNS,
+    SOURCES,
+    UNKNOWN_USER,
+    is_us_holiday,
+)
 
 #: Written beside a ledger by a source that knows what the ledger is (a
 #: QuickBooks pull): the review store then keys its rows by that identity
@@ -481,11 +490,80 @@ def _read_cells(df: pd.DataFrame) -> dict[str, pd.Series]:
     return parsed
 
 
+def _read_marks(df: pd.DataFrame) -> dict[str, pd.Series]:
+    """The marks an extract carries (``MARK_COLUMNS``), read strictly: one that cannot be read
+    is refused, because taking it for "recorded" is what the marks are there to prevent."""
+    marks: dict[str, pd.Series] = {}
+    problems: list[str] = []
+    for column in MARK_COLUMNS:
+        if column not in df.columns:
+            continue
+        text = df[column].astype("string").fillna("")
+        if column == "entered_at_basis":
+            marks[column] = text
+            unread, allowed = ~text.isin(ENTERED_AT_BASES), ", ".join(ENTERED_AT_BASES)
+        else:
+            truth = text.str.strip().str.lower().map(_TRUTH)
+            unread, allowed = truth.isna(), "true or false"
+            # with pyarrow, pandas 3.1 keeps an Arrow type through the map: the mark is a plain bool
+            marks[column] = truth.eq(True).fillna(False).astype(bool)
+        bad = unread.to_numpy(dtype=bool)
+        if bad.any():
+            problems.append(_rows(column, f"is not {allowed}", bad, df[column]))
+    if problems:
+        raise SchemaError("marks that cannot be read: " + "; ".join(problems))
+    return marks
+
+
+def first_lines(df: pd.DataFrame) -> pd.DataFrame:
+    """Each entry's first line, by entry id: the one ``entry_level`` takes its dates, user and
+    source from."""
+    return (df.sort_values("line_no", kind="stable").drop_duplicates("entry_id")
+            .set_index("entry_id"))
+
+
+def unrecorded_times(df: pd.DataFrame) -> pd.Series:
+    """What can be said of ``entered_at`` for each entry whose keying time was not recorded in
+    full, by entry id: printed where the stand-in would read as the time somebody keyed it."""
+    first = first_lines(df)
+    known = known_values(first)
+    said = first["entered_at"].dt.strftime("%Y-%m-%d") + " (time of day not recorded)"
+    return said.where(known["day"], "(date and time not recorded)")[~known["hour"]]
+
+
+def known_values(df: pd.DataFrame) -> pd.DataFrame:
+    """For each line of a prepared ledger, whether the values some tests turn on were recorded,
+    or are ones they read.
+
+    ``day`` and ``hour`` (of ``entered_at``), ``user``, ``source`` and ``account_type``. A source
+    or an account type is known when it is spelled as ``schema`` lists it: the tests compare
+    it exactly, so any other spelling is one they cannot judge.
+    """
+    recorded = pd.Series(True, index=df.index)
+    if "entered_at_basis" in df.columns:
+        basis = df["entered_at_basis"]
+    elif "entered_at_estimated" in df.columns:
+        basis = df["entered_at_estimated"].map({True: "none", False: "time"})
+    else:
+        basis = recorded.map({True: "time"})
+    return pd.DataFrame({
+        "day": basis.ne("none"),
+        "hour": basis.eq("time"),
+        "user": (df["created_by_known"] if "created_by_known" in df.columns
+                 else df["created_by"].ne(UNKNOWN_USER)),
+        "source": df["source"].isin(SOURCES),
+        "account_type": df["account_type"].isin(ACCOUNT_TYPES),
+    }).fillna(False).astype(bool)
+
+
 def prepare(df: pd.DataFrame) -> pd.DataFrame:
     """Validate, coerce dtypes, and add the derived columns tests rely on."""
     validate(df)
     parsed = _read_cells(df)
+    marks = _read_marks(df)
     out = df.copy()
+    for col, mark in marks.items():
+        out[col] = mark
 
     out["posting_date"] = parsed["posting_date"]
     out["entered_at"] = parsed["entered_at"]

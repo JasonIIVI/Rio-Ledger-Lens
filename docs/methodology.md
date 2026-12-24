@@ -180,9 +180,9 @@ The report also supplies what the entity lacks: who created each entry.
 
 The keying time matters to three tests (weekend, after-hours, holiday), so it is taken from
 QuickBooks' own creation stamp rather than from the posting date. Where QuickBooks gives only
-a date, or a stamp that cannot be read, the time is set to noon, which fires no after-hours
-flag of its own, and the line is marked `entered_at_estimated` so the estimate is visible
-rather than silent. In the recorded sandbox quarter no line needed it.
+a date, or a stamp that cannot be read, the time is set to noon and the line says what was
+recorded (`entered_at_basis`), so a test that turns on the rest leaves the entry out (see
+below). In the recorded sandbox quarter no line needed it.
 
 What a pull does not have is ground truth. Nothing about a sandbox company is labelled, the
 thresholds are the ones set for the generator, the approver list and approval limit are the
@@ -190,6 +190,27 @@ synthetic company's unless a controls file beside the pull states its own (see b
 quarter of a small company is far too
 few entries for the model tier or Benford analysis. Its flags show the tool running on a
 second source; they measure nothing.
+
+## A test that could not run
+
+A test that judged nothing raises nothing, and beside the flags that reads as a clean result. On
+the default ledger with every entry time set to noon, the after-hours test raises none of its
+flags; with the user unknown everywhere, the approver test flags every manual entry. Neither
+says anything about the entries.
+
+So a ledger can mark what its source did not record (the README's "Use your own ledger" has the
+columns), and a `source` or an `account_type` that is not spelled as `schema.py` lists it counts
+as unknown. `jets.coverage` then puts each test in one of three states: it ran, it ran on some of
+the entries it looks at, or it did not run. JET-02 to JET-04 look at every entry; JET-12 at the
+entries that are manual, or may be; JET-05 at the credits near a month's close that are manual and
+to revenue, or may be. `run_all` drops the flags such a test raised on an entry it could not judge, and every output
+prints the states that are not "ran", in the same words, from that one function.
+
+The model tier still scores every entry. A feature built from a value nobody recorded stands at
+the median of the entries that have one, so no entry ranks high for a stand-in, and the fit
+report names the features and counts the entries.
+
+The three published ledgers record everything, so none of this changes their figures.
 
 ## A company's own controls
 

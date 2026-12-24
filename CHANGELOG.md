@@ -15,10 +15,25 @@ them together with the caveat they need.
 ## [Unreleased]
 
 ### Added
-- The README lists the fourteen columns a ledger of your own needs, with an example entry, what
-  is refused, and what is not checked: `source` and `account_type` are matched exactly, so a
-  ledger that spells `Manual` or `Revenue` another way loads, and JET-05 (with JET-12, for
-  `Manual`) then finds nothing.
+- A test that could not run says so. When a ledger does not record what a test turns on (the
+  time of entry, the user, a `source` or `account_type` spelled as the README lists it), `test`,
+  `score`, `summary`, the workpaper, the dashboard and the MCP server name the test, say "not
+  run" or how many entries it could judge, and give the reason. Two optional columns,
+  `entered_at_basis` and `created_by_known`, mark a value that stands in for one nobody
+  recorded, and a QuickBooks pull writes them. The model tier holds a feature built from
+  such a value at the middle and names it. The workpaper and the prompt a note is written from say
+  "not recorded" in place of a stand-in time. A ledger that records everything prints what it did.
+- The README lists the fourteen columns a ledger of your own needs, with an example entry and
+  what is refused.
+
+### Changed
+- In `summary --format json` and the MCP summary, `flags_by_test` is null for a test that did not
+  run, where it was 0. Both carry `coverage_gaps` and `coverage_note`, the JSON summary's
+  `model_tier` lists the features held at the middle in `unrecorded`, and the MCP explain tool
+  names the tests that could not judge the entry in `tests_not_judged`.
+- An entry whose time a QuickBooks pull estimated is left out of the tests that turn on the part
+  that was not recorded. A pull made before this version does not say which part that was, so
+  its estimated entries are left out of JET-02, JET-03 and JET-04 until it is pulled again.
 
 ### Fixed
 - The dashboard's Benford chart sets the observed and the expected share of each first digit

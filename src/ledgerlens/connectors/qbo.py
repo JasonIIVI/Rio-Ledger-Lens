@@ -49,7 +49,7 @@ from typing import Any, Protocol
 import pandas as pd
 
 from ..ingest import entry_level, identity_path, prepare
-from ..schema import ACCOUNT_TYPES, REQUIRED_COLUMNS
+from ..schema import ACCOUNT_TYPES, ENTERED_AT_BASES, REQUIRED_COLUMNS, UNKNOWN, UNKNOWN_USER
 from .tokens import ENVIRONMENTS, Tokens, TokenStore, TokenStoreError
 
 AUTH_URL = "https://appcenter.intuit.com/connect/oauth2"
@@ -971,12 +971,11 @@ TXN_SOURCE = {
     # a quantity or value adjustment QuickBooks posts, no counterparty: System on purpose
     "InventoryQtyAdjust": "System",
 }
-UNKNOWN_ACCOUNT_TYPE = "Unknown"
-UNKNOWN_USER = "qbo-unknown"
-#: An estimated entry time sits at noon: inside business hours, so it raises no
-#: after-hours flag of its own (the count of estimated times is reported instead).
+UNKNOWN_ACCOUNT_TYPE = UNKNOWN
+#: An estimated entry time sits at noon, and its line says what was recorded
+#: (``entered_at_basis``): the tests that turn on the part that was not leave the entry out.
 ESTIMATED_HOUR = 12
-EXPORT_COLUMNS = (*REQUIRED_COLUMNS, "entered_at_estimated")
+EXPORT_COLUMNS = (*REQUIRED_COLUMNS, "entered_at_estimated", "entered_at_basis", "created_by_known")
 #: Below this many entries the model tier and Benford analysis have too little to work on.
 SMALL_LEDGER = 50
 
@@ -1051,7 +1050,7 @@ class PullStats:
              if self.utc_times_without_zone else []) + (
             [f"Warning: {self.unreadable_entered_at} entrie(s) whose create date this tool cannot "
              "read; their entry time is estimated at noon on the date the value starts with, "
-             "else on the posting date, so the keying-time tests are weaker for them"]
+             "else on the posting date, and the tests that turn on what is missing leave them out"]
             if self.unreadable_entered_at else []) + (
             [f"Warning: {sum(self.unmapped_types.values())} entrie(s) of a type this tool does "
              "not map were given the System source: "
@@ -1154,6 +1153,11 @@ class ReportStamp:
     @property
     def unreadable(self) -> bool:
         return self.kind.startswith("unreadable")
+
+    @property
+    def basis(self) -> str:
+        """What was recorded, as the ledger's ``entered_at_basis`` says it."""
+        return ENTERED_AT_BASES[self.rank]  # its own time of day, its own date, or neither
 
     @property
     def rank(self) -> int:
@@ -1297,7 +1301,7 @@ def journal_entries_to_lines(entries: Sequence[Mapping[str, Any]], accounts: Map
         # read like a report stamp: a shape the parser does not know is estimated and counted,
         # never a traceback halfway through a pull
         stamp = read_report_stamp((entry.get("MetaData") or {}).get("CreateTime") or "", posting, zone)
-        entered_at, estimated = stamp.when, stamp.estimated
+        entered_at = stamp.when
         # stripped first: a cell of spaces is no user, and the load refuses a blank one
         user = ((headers.get(("JournalEntry", txn_id)) or {}).get("create_by") or "").strip() or UNKNOWN_USER
         fallback = entry.get("PrivateNote") or f"Journal entry {entry.get('DocNumber') or txn_id}"
@@ -1323,13 +1327,13 @@ def journal_entries_to_lines(entries: Sequence[Mapping[str, Any]], accounts: Map
             entry_lines.append(_line(entry_id_for("JournalEntry", txn_id), len(entry_lines) + 1, posting,
                                      entered_at, account, line.get("Description") or fallback,
                                      amount if side == "Debit" else 0.0,
-                                     amount if side == "Credit" else 0.0, "Manual", user, estimated))
+                                     amount if side == "Credit" else 0.0, "Manual", user, stamp.basis))
         if not entry_lines:  # no posting line (all zero or description-only): set aside
             stats.zero_transactions += 1
             continue
         stats.journal_entries += 1
         stats.adjusting_entries += bool(entry.get("Adjustment"))
-        stats.estimated_entered_at += estimated
+        stats.estimated_entered_at += stamp.estimated
         stats.unreadable_entered_at += stamp.unreadable
         stats.unknown_users += user == UNKNOWN_USER
         # QuickBooks writes CreateTime with the company's offset, so "as given" is the
@@ -1371,7 +1375,7 @@ def general_ledger_to_lines(report: Mapping[str, Any], accounts: Mapping[str, Ac
         # account sections: see ReportStamp.order for which stamp keys the entry.
         stamp, keyed = min(((read_report_stamp(values.get("create_date", ""), posting, zone), values)
                             for values, _ in rows), key=lambda s: s[0].order)
-        estimated, entered_at = stamp.estimated, stamp.when
+        entered_at = stamp.when
         user = ((keyed.get("create_by") or "").strip()
                 or next((v["create_by"].strip() for v, _ in rows if (v.get("create_by") or "").strip()), "")
                 or UNKNOWN_USER)
@@ -1391,14 +1395,14 @@ def general_ledger_to_lines(report: Mapping[str, Any], accounts: Mapping[str, Ac
             description = (values.get("memo") or values.get("name")
                            or (f"{label} {values['doc_num']}" if values.get("doc_num") else label))
             entry.append(_line(entry_id_for(token, txn_id), len(entry) + 1, posting, entered_at, account,
-                               description, debit, credit, source_for(token), user, estimated))
+                               description, debit, credit, source_for(token), user, stamp.basis))
         if not entry:  # no posting line: e.g. QuickBooks' own .00 payment linking a credit
             stats.zero_transactions += 1
             continue
         stats.other_transactions += 1
         if not is_mapped(token):
             stats.unmapped_types[token] = stats.unmapped_types.get(token, 0) + 1
-        stats.estimated_entered_at += estimated
+        stats.estimated_entered_at += stamp.estimated
         # a silent fallback once passed a whole pull off as "date only": say it instead
         stats.unreadable_entered_at += stamp.unreadable
         stats.utc_times_without_zone += not zone and stamp.utc
@@ -1409,13 +1413,14 @@ def general_ledger_to_lines(report: Mapping[str, Any], accounts: Mapping[str, Ac
 
 def _line(entry_id: str, line_no: int, posting: datetime, entered_at: datetime, account: Account,
           description: str, debit: float, credit: float, source: str, user: str,
-          estimated: bool) -> dict[str, Any]:
+          basis: str) -> dict[str, Any]:
     return {
         "entry_id": entry_id, "line_no": line_no, "posting_date": posting,
         "entered_at": entered_at, "fiscal_year": posting.year, "period": posting.month,
         "account_code": account.code, "account_name": account.name, "account_type": account.type,
         "description": description, "debit": round(debit, 2), "credit": round(credit, 2),
-        "source": source, "created_by": user, "entered_at_estimated": estimated,
+        "source": source, "created_by": user, "entered_at_estimated": basis != "time",
+        "entered_at_basis": basis, "created_by_known": user != UNKNOWN_USER,
     }
 
 

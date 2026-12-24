@@ -74,8 +74,14 @@ there.
   started (`tests/test_verify_skill.py`), and needs the `verify` extra (Playwright), which no
   test does. Narration and a QuickBooks pull stay outside it: both need a credential.
   Detection, the dashboard and the CLI are unchanged.
-- The dashboard's Benford chart sets observed and expected side by side
-  (`fix/benford-chart`): `st.bar_chart` stacks by default, and it added the two shares.
+- The dashboard's Benford chart sets observed and expected side by side (#62):
+  `st.bar_chart` stacks by default, and it added the two shares.
+- A test that could not run says so (`feat/tests-not-run`), the first of the importer's three pull
+  requests (`docs/import-ledger.md`): `jets.coverage` puts each test in one of three states (ran,
+  ran on some entries, not run) and every output prints the last two with their reason. A ledger
+  marks what nobody recorded in `entered_at_basis` and `created_by_known`, which a pull writes; a
+  `source` or `account_type` outside `schema.py`'s lists counts as unknown. The three published
+  ledgers record everything, so no figure moves.
 
 **Decided by the maintainer, still in force:**
 
@@ -97,10 +103,9 @@ there.
 - `benford --by` on a column the ledger lacks is one `error:` line (2026-11-24).
 - Dropping Python 3.9 (CI's 3.9 jobs run on `ubuntu-24.04`) is the maintainer's call.
 
-**Known and left as they are:** `source` and `account_type` are matched exactly and nothing checks
-their spelling, so a ledger that says `manual` or `Income` loads and JET-05 (and JET-12, for
-`manual`) finds nothing, without a word (the README says so; the importer is to settle it); the
-narration system prompt still says "distinct tests"
+**Known and left as they are:** a pull made before `entered_at_basis` says only that a time was
+estimated, so its estimated entries are left out of all three keying tests until it is pulled
+again; the narration system prompt still says "distinct tests"
 (changing it would date the published eval silently); notes stored before #25 hold the
 requested model; the CLI's own reads after its open (`narrate`, `report --db`,
 `summary --db`) are still a traceback if the file fails in between; one test runs in no CI
@@ -109,8 +114,9 @@ fingerprints an entry by its whole set of accounts as one string (`jets._entry_p
 design: a re-posted entry repeats every account, so it is not read by pairs.
 
 - **Next** — in the order the maintainer approved on 2026-12-23: a ledger loaded as an
-  accounting system exports it (a mapping onto
-  the columns, and a test that cannot run on what the export lacks reported as not run); then
+  accounting system exports it (`docs/import-ledger.md`: `import-ledger` with a mapping file, then
+  the `qbo-journal` preset, which waits for a Journal and an Account List export from a sandbox
+  company); then
   packaging as `rio-ledger-lens` with the dashboard inside the package, and the hosted demo; then
   the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
@@ -119,7 +125,7 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   answered (a review-schema change); and the reported model on new eval rows (a row-shape
   change).
 
-- 1606 tests on 3.9 (1 skipped) / 1626 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
+- 1653 tests on 3.9 (1 skipped) / 1673 on 3.12 (the twenty MCP tests need 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
@@ -144,17 +150,17 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 
 | Module | Role |
 |---|---|
-| `schema.py` | column contract, 11 anomaly archetypes, the 5 held-out ones (`HeldOutType`), US holiday calculator |
+| `schema.py` | column contract, the optional columns that mark a value nobody recorded (`MARK_COLUMNS`), 11 anomaly archetypes, the 5 held-out ones (`HeldOutType`), US holiday calculator |
 | `coa.py` | chart of accounts for the fictional test company |
 | `generate.py` | labelled synthetic GL generator; `held_out=True` adds the held-out archetypes from their own streams (`HELD_OUT_SEED` used once, after the freeze) |
 | `realistic.py` | `generate_realistic_ledger`: the ordinary ledger for a seed plus multi-line activity (`RealisticActivity`, `REALISTIC_MIX`) from its own streams, all of it labelled normal, and a per-entry activity frame; `REALISTIC_SEED` was generated with once, after the freeze (2026-12-02); skipped kinds warn (`ActivitySkipped`) |
-| `ingest.py` | validation + derived columns; `entry_level()` collapses lines to entries; `ledger_digest()` / `ledger_identity()`, the review-store key (`csv:<sha256>`, or `qbo:<realm>` from a `.identity.json` sidecar) |
+| `ingest.py` | validation + derived columns; the marks read strictly, and `known_values()`, what each line's source recorded; `entry_level()` collapses lines to entries; `ledger_digest()` / `ledger_identity()`, the review-store key (`csv:<sha256>`, or `qbo:<realm>` from a `.identity.json` sidecar) |
 | `controls.py` | a company's approver list (JET-12) and approval limit (JET-06) from `<stem>.controls.json` beside the ledger; `DEFAULT_CONTROLS` (the synthetic company's) when there is none; a file that cannot be used is refused, never replaced |
-| `jets.py` | 12 deterministic tests + severity-weighted risk score; JET-06 and JET-12 read a `Controls` |
+| `jets.py` | 12 deterministic tests + severity-weighted risk score; JET-06 and JET-12 read a `Controls`; `coverage` / `gaps`, which tests could judge which entries and why not, for every output to print |
 | `materiality.py` | `Materiality` (the overall figure given per run and never defaulted; the performance and clearly trivial shares default to 75% and 5%), the fiscal year the figures are set for (`fiscal_year_for`), whole cents (`to_cents`), and each entry's band against the figures (`bands`, `count_by_band`): beside the risk score, never in it |
 | `sampling.py` | the population (one fiscal year's entries with a positive amount) and two seeded selections against a `Materiality`: monetary unit sampling (no expected misstatement) and stratified random sampling; the selection memo (`collect_memo` / `render_memo`, text / markdown / JSON) |
 | `benford.py` | first-digit test, MAD (Nigrini bands) + chi-square; no band under 300 amounts (`SMALL_SAMPLE_NOTE`) |
-| `features.py` | 16 engineered per-entry features for the model tier |
+| `features.py` | 16 engineered per-entry features for the model tier; one built from a value nobody recorded is held at the median (`unrecorded_features`) |
 | `model.py` | Isolation Forest, rank-based flagging, tier comparison |
 | `evaluate.py` | precision/recall, by archetype, by test, tier comparison, model lift; `attribution` (which test caught each archetype), `budget_recall_by_archetype` / `held_out_budget` (the model's budget against chance), `sweep`; `check_labels` (labels must cover exactly the ledger's entries), `check_activity` and `flags_by_activity` (the realistic activity file, read like the labels, for evaluation only) and the two caveat constants |
 | `report.py` | 5-tab Excel workpaper; all the text it writes but its own fixed headings goes through `_CellText` (what a cell cannot hold shown as its code point, a text longer than a cell holds cut with its length, both counted on the Summary sheet) |
@@ -362,6 +368,9 @@ unhelpful. Say so wherever the number is quoted.
   text. `summary.py` and its tests stay ASCII
   (pinned by a test), because their patterns name characters that could not be reviewed if
   written raw.
+- A test that turns on a value a ledger may lack is listed in `jets._judged` with what it needs,
+  and an output that prints flags or their counts prints `jets.gaps` beside them, in
+  `Coverage`'s own words, which hold no ledger text. A test that did not run is never a 0.
 - A caveat has one wording (`evaluate.DETECTION_CAVEAT`, `evaluate.MODEL_TIER_CAVEAT`) and is
   printed by everything that prints the number it qualifies: `test`, `score`, `summary`,
   the dashboard, the workpaper and CI's detection gate.

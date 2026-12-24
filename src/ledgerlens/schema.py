@@ -48,6 +48,22 @@ DERIVED_COLUMNS = (
 ACCOUNT_TYPES = ("Asset", "Liability", "Equity", "Revenue", "Expense")
 SOURCES = ("Manual", "AP", "AR", "Payroll", "Bank", "System")
 
+#: What an extract may add to say which of its own values nobody recorded. A column every
+#: ledger must have cannot be left blank, so a value stands in for the one the source system
+#: did not give, and these say so: a test that would read the stand-in leaves the entry out
+#: (``jets.coverage``). A ledger without them is taken at its word.
+#:
+#: ``entered_at_basis``: ``time`` (as recorded), ``date`` (the day was recorded, the time of
+#: day was not) or ``none`` (neither). ``created_by_known``: whether ``created_by`` names a user.
+#: ``entered_at_estimated`` is what a QuickBooks pull wrote before the basis: it does not say
+#: whether the day was recorded, so an estimated time is read as ``none``.
+ENTERED_AT_BASES = ("time", "date", "none")
+MARK_COLUMNS = ("entered_at_basis", "created_by_known", "entered_at_estimated")
+#: A source or an account type nobody recorded.
+UNKNOWN = "Unknown"
+#: What a QuickBooks pull writes for a user the company's report does not name.
+UNKNOWN_USER = "qbo-unknown"
+
 # --- ground truth labels ----------------------------------------------------
 
 #: The generator writes labels to a *separate* file. Detection code never sees
