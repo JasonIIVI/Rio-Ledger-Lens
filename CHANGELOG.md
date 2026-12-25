@@ -14,6 +14,11 @@ them together with the caveat they need.
 
 ## [Unreleased]
 
+### Added
+- The workpaper and the MCP server's entry rows give the model recorded for the note shown and the time
+  it was stored (`narrative_model`, `narrative_generated_at`). A workpaper that shows a note says on
+  its Methodology sheet that an AI model wrote it.
+
 ### Changed
 - The narrative eval's report sets runs on the same cases side by side. A run on `claude-opus-5-6`
   is published beside the first; the default model is still `claude-opus-5`.

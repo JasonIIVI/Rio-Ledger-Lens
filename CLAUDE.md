@@ -59,8 +59,10 @@ there.
 
 **On `main` since v1.5.0:**
 
-- The narrative eval run on `claude-opus-5-6` (`eval/opus-5-6`): 16 of 17, as on
+- The narrative eval run on `claude-opus-5-6` (#69): 16 of 17, as on
   `claude-opus-5`; the default stays, by the rule registered before the run. The v1.5.0 tag recorded.
+- A note's model and time beside it in the workpaper and the MCP entry rows
+  (`feature/note-model-and-time`).
 
 **Decided by the maintainer, still in force:**
 
@@ -102,12 +104,11 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   goes in the README). The narration default was tested on a current model and stays
   `claude-opus-5` (2026-12-25; the report's model notes). Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
-  a ledger's own size (the bands still depend on n above 300); a note's model and time in
-  the workpaper and the MCP entry rows (the explain tool returns both); the prompt a note
+  a ledger's own size (the bands still depend on n above 300); the prompt a note
   answered (a review-schema change); and the reported model and the system prompt's hash on
   new eval rows (a row-shape change).
 
-- 1868 tests on 3.9 (2 skipped) / 1889 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
+- 1869 tests on 3.9 (2 skipped) / 1890 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth

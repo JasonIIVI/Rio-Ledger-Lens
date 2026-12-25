@@ -165,6 +165,7 @@ def test_review_state_of_decisions_that_no_note_matches(store):
     store.record(Decision("JE-2", "dismiss", "ben", note="ok"))
     state = store.review_state().set_index("entry_id")
     assert state["narrative_summary"].isna().all() and state["narrative_confidence"].isna().all()
+    assert state["narrative_model"].isna().all() and state["narrative_generated_at"].isna().all()
     assert not pd.api.types.is_integer_dtype(state["narrative_summary"])
     assert list(state["narrative_seen_by_reviewer"]) == ["", ""]
     assert list(state["decision"]) == ["escalate", "dismiss"]
@@ -176,12 +177,12 @@ def test_review_state_says_which_note_the_reviewer_saw(store):
     assert empty.empty and list(empty.columns) == list(REVIEW_STATE_COLUMNS)
 
     # JE-1: decided against note 1, which was then rewritten.
-    seen = store.save_narrative("JE-1", narrative("what ana read"))
+    seen = store.save_narrative("JE-1", narrative("what ana read"), model="model-a")
     store.record(Decision("JE-1", "escalate", "ana", narrative_id=seen))
-    store.save_narrative("JE-1", narrative("rewritten"))
+    store.save_narrative("JE-1", narrative("rewritten"), model="model-b")
     # JE-2: narrated twice, never decided.
     store.save_narrative("JE-2", narrative("first"))
-    newest = store.save_narrative("JE-2", narrative("latest"))
+    newest = store.save_narrative("JE-2", narrative("latest"), model="model-b")
     # JE-3: decided, never narrated.
     store.record(Decision("JE-3", "dismiss", "ben"))
     # JE-4: decided with no note, then narrated. The decision is inserted with
@@ -201,18 +202,23 @@ def test_review_state_says_which_note_the_reviewer_saw(store):
 
     assert state.at["JE-1", "narrative_id"] == seen
     assert state.at["JE-1", "narrative_summary"] == "what ana read"
+    # what wrote the text shown, and when: never the rewrite's
+    assert state.at["JE-1", "narrative_model"] == "model-a"
+    assert state.at["JE-1", "narrative_generated_at"] == store.narrative_by_id(seen)["generated_at"]
     assert state.at["JE-1", "narrative_superseded"] is True or state.at["JE-1", "narrative_superseded"] == True  # noqa: E712
     assert state.at["JE-1", "narrative_seen_by_reviewer"] == "yes"
     assert state.at["JE-1", "decision"] == "escalate"
 
     assert state.at["JE-2", "narrative_id"] == newest
     assert state.at["JE-2", "narrative_summary"] == "latest"
+    assert state.at["JE-2", "narrative_model"] == "model-b"
     assert not state.at["JE-2", "narrative_superseded"]
     assert state.at["JE-2", "narrative_seen_by_reviewer"] == ""
     assert pd.isna(state.at["JE-2", "decision"])
 
     assert pd.isna(state.at["JE-3", "narrative_id"])
     assert pd.isna(state.at["JE-3", "narrative_summary"])
+    assert pd.isna(state.at["JE-3", "narrative_model"]) and pd.isna(state.at["JE-3", "narrative_generated_at"])
     assert state.at["JE-3", "narrative_seen_by_reviewer"] == ""
     assert state.at["JE-3", "decision"] == "dismiss"
 
@@ -933,6 +939,8 @@ def test_adopt_legacy_copies_rows_and_remaps_narrative_ids(tmp_path):
     assert store.history("JE-1")["narrative_id"].tolist() == [3]  # points at the copy of note 1
     state = store.review_state().set_index("entry_id")
     assert state.loc["JE-1", "narrative_seen_by_reviewer"] == "yes"
+    # an adopted note was written when it was written, not when it was copied
+    assert state.loc["JE-2", "narrative_generated_at"] == "2026-09-23T10:00:00+00:00"
     assert store.get_narrative("JE-2") == {
         "id": 4, "entry_id": "JE-2", "summary": "second", "why_flagged": "w",
         "evidence_to_request": ["a", "b"], "suggested_control": "c", "confidence": "low",

@@ -239,8 +239,17 @@ def _write_table(ws: Any, df: pd.DataFrame, start_row: int = 1) -> None:
 
 
 REVIEW_COLUMNS = (
-    "narrative_id", "narrative", "narrative_confidence", "narrative_superseded",
-    "narrative_seen_by_reviewer", "decision", "reviewer", "note", "decided_at",
+    "narrative_id", "narrative", "narrative_confidence", "narrative_model",
+    "narrative_generated_at", "narrative_superseded", "narrative_seen_by_reviewer",
+    "decision", "reviewer", "note", "decided_at",
+)
+
+#: Printed where a workpaper shows a note: its reader has seen neither the README nor the dashboard.
+NOTES_NOTE = (
+    "The narrative column holds a note written by an AI model, not by the reviewer: it explains the "
+    "flags and suggests evidence to request, and it decides nothing. narrative_model and "
+    "narrative_generated_at give the model recorded for the note shown and the time it was stored "
+    "(UTC). The decision, reviewer and note columns are what a named person recorded."
 )
 
 
@@ -256,10 +265,15 @@ def _attach_review(exceptions: pd.DataFrame, store: ReviewStore) -> pd.DataFrame
     out = exceptions.merge(state, on="entry_id", how="left")
     out["narrative_superseded"] = out["narrative_superseded"].eq(True)
     out["narrative_seen_by_reviewer"] = out["narrative_seen_by_reviewer"].fillna("")
+    # A note stored with no model says so, as the dashboard does: a blank reads as no note.
+    model = out["narrative_model"].astype(object)
+    unnamed = out["narrative_id"].notna() & (model.isna() | model.eq(""))
+    out["narrative_model"] = model.mask(unnamed, "unknown model")
     return out[[c for c in out.columns if c not in REVIEW_COLUMNS] + list(REVIEW_COLUMNS)]
 
 
-def _methodology(materiality: Materiality | None, model_report: str | None) -> tuple[list[str], list[str]]:
+def _methodology(materiality: Materiality | None, model_report: str | None,
+                 notes_shown: bool) -> tuple[list[str], list[str]]:
     """The Methodology sheet's lines: what every workpaper says, and the blocks this run adds.
 
     Two parts, so a note on text changed to fit a cell can follow the limitations.
@@ -287,6 +301,7 @@ def _methodology(materiality: Materiality | None, model_report: str | None) -> t
         *["  " + line for line in textwrap.wrap(SMALL_SAMPLE_NOTE, 100, break_on_hyphens=False)],
         "  Non-conformity is a pointer, not a finding.",
         "",
+        *(["Notes"] + ["  " + line for line in textwrap.wrap(NOTES_NOTE, 100)] + [""] if notes_shown else []),
         "Limitations",
         "  Settings were measured against synthetic data (only JET-11's chosen there) and are a "
         "starting point on a real ledger.",
@@ -372,7 +387,8 @@ def build_workpaper(
         pd.DataFrame().to_excel(writer, sheet_name="Methodology")
 
         book = writer.book
-        methodology, later = _methodology(materiality, model_report)
+        notes_shown = "narrative_id" in exceptions.columns and bool(exceptions["narrative_id"].notna().any())
+        methodology, later = _methodology(materiality, model_report, notes_shown)
         methodology, later = [fit.text(line) for line in methodology], [fit.text(line) for line in later]
 
         # ---- Summary ----

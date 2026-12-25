@@ -48,7 +48,9 @@ reviewer note and the decision history of one entry. Entry rows carry the curren
 the note it was made against (narrative_summary, narrative_id), or the latest note when there
 is no decision or it recorded none; narrative_superseded says a newer version exists than the
 one shown, and narrative_seen_by_reviewer (yes / no / unknown) says whether the note shown is one
-the reviewer read. Never present a note as what a reviewer decided on unless it says yes.
+the reviewer read. Never present a note as what a reviewer decided on unless it says yes. A note
+is an AI model's text, not the reviewer's: narrative_model is the model recorded for the one shown
+(empty when none was) and narrative_generated_at when it was stored (UTC). Say so when you quote it.
 Review rows are keyed by ledger: the notes and decisions shown are those recorded for the
 ledger being served (its ledger_id is in ledgerlens_review_status), and other_ledgers there
 counts rows this file holds for other ledgers, including rows from before ledgers were keyed
@@ -126,7 +128,8 @@ def ledgerlens_top_exceptions(
     """The riskiest flagged entries, highest risk first, each with the written reason for every
     test that fired, both tier scores, and where they exist the current decision and the reviewer
     note it was made against (narrative_summary, narrative_id; the latest note when there is no
-    decision or it recorded none), narrative_superseded (a newer note exists than the one shown)
+    decision or it recorded none), the AI model recorded for that note and when it was stored
+    (narrative_model, narrative_generated_at), narrative_superseded (a newer note exists than the one shown)
     and narrative_seen_by_reviewer (yes / no / unknown: whether the note shown is one the
     reviewer read).
     """

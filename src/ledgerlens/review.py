@@ -49,8 +49,8 @@ DECISIONS = ("accept", "dismiss", "escalate")
 #: What :meth:`ReviewStore.review_state` reports for each entry, in this order.
 REVIEW_STATE_COLUMNS = (
     "entry_id", "decision", "reviewer", "note", "decided_at", "narrative_id",
-    "narrative_summary", "narrative_confidence", "narrative_superseded",
-    "narrative_seen_by_reviewer",
+    "narrative_summary", "narrative_confidence", "narrative_model", "narrative_generated_at",
+    "narrative_superseded", "narrative_seen_by_reviewer",
 )
 
 #: Rows written before review data was keyed by ledger (schema < 4) sit under
@@ -779,7 +779,8 @@ class ReviewStore:
 
         The narrative shown is the version the decision recorded, because that
         is the text the decision was based on. An entry with no decision, or
-        one that recorded no note, shows the latest version.
+        one that recorded no note, shows the latest version. ``narrative_model``
+        and ``narrative_generated_at`` are that version's own, as its row holds them.
         ``narrative_superseded`` says when a newer version exists than the one
         shown. ``narrative_seen_by_reviewer`` says whether the note shown is
         the one the reviewer read: "yes" when the decision recorded it, "no"
@@ -809,6 +810,8 @@ class ReviewStore:
         lookup = shown.astype(object)
         out["narrative_summary"] = lookup.map(versions["summary"])
         out["narrative_confidence"] = lookup.map(versions["confidence"])
+        out["narrative_model"] = lookup.map(versions["model"])
+        out["narrative_generated_at"] = lookup.map(versions["generated_at"])
         out["narrative_superseded"] = (
             (shown.notna() & (shown != newest)).fillna(False).astype(bool)
         )

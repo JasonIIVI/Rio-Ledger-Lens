@@ -2102,3 +2102,15 @@ References inside the moved bullets to "this file", the module table or a rule n
   notes on show. The tag: v1.5.0 is on `8aff539` (annotated, once `main`'s CI on it was green on all
   eight checks; released 2026-12-25 00:20 UTC, the day the changelog already gave). Detection is
   unchanged.
+- **A note's model and time in the workpaper and the MCP entry rows
+  (`feature/note-model-and-time`, after v1.5.0)**: until now a workpaper showed a note's text with
+  nothing to say what wrote it, and an MCP client had to ask for one entry at a time to learn it.
+  `ReviewStore.review_state` gained `narrative_model` and `narrative_generated_at`, read from the row
+  of the version it shows, so a note rewritten after a decision never lends its model or its time to the
+  text the reviewer read. Both outputs take them from there. In a workpaper a note stored with no
+  model reads "unknown model", the dashboard's words, because a blank cell reads as no note; over MCP
+  the field stays as stored. A workpaper that shows at least one note says on its Methodology sheet
+  that an AI model wrote it (`report.NOTES_NOTE`), and the MCP instructions tell the client to say so
+  when it quotes one. The stored rows and the review schema are unchanged, so an older note still
+  gives the id requested, not the model the response named (`docs/limitations.md`). Tried on seven of
+  the eval's committed notes in a workpaper of the default ledger. Detection is unchanged.
