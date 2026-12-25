@@ -157,6 +157,20 @@ CASE_SET_NOTES: tuple[tuple[str, str], ...] = (
      "as before (the cut-off case's confidence band)."),
 )
 
+#: What a run on another model was for, written before it ran, and what came of
+#: it. Rendered under "Model notes".
+MODEL_NOTES: tuple[tuple[str, str], ...] = (
+    ("2026-12-25",
+     "Registered before the run: the same seventeen cases, system prompt, schema, grader, effort "
+     "(medium) and token limit, narrated once each on `claude-opus-5-6`. The score is published "
+     "whatever it is. The default model moves to it only if every note holds the contract, "
+     "asserts nothing and invents no number, the injection case passes every check, and at least "
+     "16 of the 17 cases pass every check, as on `claude-opus-5`. A request the API fails is sent "
+     "again; a note that came back is not asked for twice. One run of seventeen cases cannot tell "
+     "two models apart by a case or two: it can show only that the new one is not plainly worse "
+     "at what the checks cover."),
+)
+
 METRICS = (
     "schema_valid",
     "mentions_required",
@@ -1161,6 +1175,9 @@ def render_markdown(
     if CASE_SET_NOTES:
         lines += ["", "## Case set notes", ""]
         lines += [f"- **{date}** - {note}" for date, note in CASE_SET_NOTES]
+    if MODEL_NOTES:
+        lines += ["", "## Model notes", ""]
+        lines += [f"- **{date}** - {note}" for date, note in MODEL_NOTES]
     lines += [
         "",
         "## Cost",

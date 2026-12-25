@@ -128,6 +128,12 @@ def test_refusal_is_an_error(llm):
         Narrator(client=client).narrate_one("p")
 
 
+def test_a_response_that_never_matched_the_schema_is_discarded_even_if_it_parses(llm):
+    client = llm.client([llm.response(stop_reason="schema_enforcement_failed")])  # a whole note in it
+    with pytest.raises(NarrativeError, match="never matched the note's schema"):
+        Narrator(client=client).narrate_one("p")
+
+
 def test_response_without_text_is_an_error(llm):
     client = llm.client([llm.response(text_block=False)])
     with pytest.raises(NarrativeError, match="no text block"):
