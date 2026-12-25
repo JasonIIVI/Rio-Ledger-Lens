@@ -14,6 +14,14 @@ them together with the caveat they need.
 
 ## [Unreleased]
 
+### Changed
+- The narrative eval's report sets runs on the same cases side by side. A run on `claude-opus-5-6`
+  is published beside the first; the default model is still `claude-opus-5`.
+
+### Fixed
+- A response that the API says never matched the note's schema, as models from Claude Opus 5.6 on
+  can return, is discarded with an error that says so, even if what it holds could be read.
+
 ## [1.5.0] - 2026-12-25
 
 ### Added

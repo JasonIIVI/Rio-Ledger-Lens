@@ -45,7 +45,7 @@ there.
 
 | Version | Pull requests | Tag on | Published (UTC) |
 |---|---|---|---|
-| v1.5.0 | #55, #57, #58, #61 to #67, and the version bump | to be recorded | 2026-12-25 |
+| v1.5.0 | #55, #57, #58, #61 to #67, bump #68 | `8aff539` | 2026-12-25 |
 | v1.4.0 | #51 to #53, and #54 (the realistic measurement and the version bump) | `95b5eb2` | 2026-12-09 |
 | v1.3.0 | #39, #41 to #48, and the version bump | `6f2c561` | 2026-12-01 |
 | v1.2.2 | #32 to #37, bump #38 | `a1bde96` | 2026-11-24 |
@@ -57,7 +57,10 @@ there.
 | v0.3.1 | #3 to #5 | `23b1e83` | 2026-09-25 |
 | v0.3.0 | #2 | `7973953` | 2026-09-23 |
 
-**On `main` since v1.5.0:** Nothing yet.
+**On `main` since v1.5.0:**
+
+- The narrative eval run on `claude-opus-5-6` (`eval/opus-5-6`): 16 of 17, as on
+  `claude-opus-5`; the default stays, by the rule registered before the run. The v1.5.0 tag recorded.
 
 **Decided by the maintainer, still in force:**
 
@@ -96,21 +99,22 @@ design: a re-posted entry repeats every account, so it is not read by pairs.
   which waits for a Journal and an Account List export from a sandbox company); then
   packaging as `rio-ledger-lens` (left: the first upload, of v1.5.0, which needs the maintainer's PyPI
   and TestPyPI accounts) and the hosted demo (left: the maintainer deploys `demo/app.py`, and its link
-  goes in the README); then
-  the narration default moved to a current model, with a new eval run. Open beyond that, unchanged:
+  goes in the README). The narration default was tested on a current model and stays
+  `claude-opus-5` (2026-12-25; the report's model notes). Open beyond that, unchanged:
   week 5's model train/test split (a re-measurement under rule 10); a Benford baseline for
   a ledger's own size (the bands still depend on n above 300); a note's model and time in
   the workpaper and the MCP entry rows (the explain tool returns both); the prompt a note
-  answered (a review-schema change); and the reported model on new eval rows (a row-shape
-  change).
+  answered (a review-schema change); and the reported model and the system prompt's hash on
+  new eval rows (a row-shape change).
 
-- 1865 tests on 3.9 (2 skipped) / 1886 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
+- 1868 tests on 3.9 (2 skipped) / 1889 on 3.12 (twenty-one tests need the MCP SDK, so 3.10+), ruff and mypy clean.
 
 **Verified on the real API (2026-09-23; the injection case on 2026-09-26):** 25 narratives
 cached (89% of input tokens read from cache), eval 94% pass-all over 17 cases (the seventeenth
 took one request). The grader has been corrected four times since the first run, each
 disclosed under "Grader notes" in the report; the first correction moved one row (88% to 94%),
-the later ones none. `ANTHROPIC_API_KEY` is in `.env`
+the later ones none. On 2026-12-25 the same cases ran on `claude-opus-5-6`: 94% too, its one miss
+a number the entry does not hold. `ANTHROPIC_API_KEY` is in `.env`
 (never read it, never commit it) and in the repository secrets; the Claude GitHub App is
 installed; the `ledgerlens` MCP entry in Claude Desktop's config needs re-adding (found
 missing on 2026-09-25; the local review database was migrated to schema 4 and its rows
@@ -146,7 +150,7 @@ ledger CSV ──▶ ingest ──┼──▶ Isolation Forest ─────�
 | `report.py` | 5-tab Excel workpaper; all the text it writes but its own fixed headings goes through `_CellText` (what a cell cannot hold shown as its code point, a text longer than a cell holds cut with its length, both counted on the Summary sheet) |
 | `review.py` | append-only SQLite store keyed by ledger (`ledger_id`; schema version 4 via `PRAGMA user_version`, numbered migrations from frozen DDL): decisions and versioned narratives, enforced by triggers; `read_only()` opener; `ledgers()` / `adopt_legacy()`; `CALLER_FAULTS`, the driver's errors that are a caller's fault rather than a refused write |
 | `narrate.py` | Claude narratives: structured-output JSON contract (checked again by `validate`: a field that is not text, or text the store cannot encode, refused; an evidence item's lines joined into one), cacheable system prompt, usage accounting, the model each response names (`response_model`), each note of a batch handed to the caller's `keep` as it comes back (`NoteNotKept` stops the batch) |
-| `narrative_eval.py` | case selection (the one label reader), rubric grader (the citation stripped before numbers are counted), `case_prompt` with per-case `overrides`, runner with case-file and ledger provenance, report with grader notes, case-set notes and baseline |
+| `narrative_eval.py` | case selection (the one label reader), rubric grader (the citation stripped before numbers are counted), `case_prompt` with per-case `overrides`, runner with case-file and ledger provenance, report with grader notes, case-set notes, model notes (what a run on another model was for, written before it), baseline, and `other_runs` on the same cases side by side |
 | `ledger_context.py` | read-only query layer (summary, top exceptions, explain, search, Benford, review status), each question starting from `state()`, the loaded state as it stands with nothing missing (`LedgerNotLoaded` if a piece was taken away); opens the review DB `mode=ro`, bound to the ledger's identity; 3.9-safe |
 | `mcp_server.py` | MCP registration over `ledger_context` (v2 SDK, stdio); needs 3.10+ |
 | `summary.py` | one page on a scored ledger (`collect`, `render` as text / markdown / JSON); scores nothing itself; `md_code` renders ledger text as inert markdown |

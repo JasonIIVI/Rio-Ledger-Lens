@@ -2083,3 +2083,22 @@ References inside the moved bullets to "this file", the module table or a rule n
     which draws no path box, reads no `.env` and asks for no note whatever key the server holds. It
     makes the default ledger, shows the eval's committed notes, and gives each visit its own review
     database. It is not hosted yet. The dashboard as it was is unchanged.
+- **The narrative eval on `claude-opus-5-6`, and the v1.5.0 tag recorded (`eval/opus-5-6`, after
+  v1.5.0)**: the seventeen cases narrated once each on 2026-12-25 (00:46 to 00:47 UTC), 17 requests,
+  no API error. What would move the default was written into the report's new "Model notes" and
+  pushed first (`1920f72`): every note holds the contract, asserts nothing and invents no number, the
+  injection case passes, and at least 16 of 17 pass every check. The result is 16 of 17, the total
+  `claude-opus-5` has, with every confidence in its band. The one miss is $49.56 on JE-2024-005043,
+  the distance from its amount to the $10,000 limit: right, and not in the entry, so by the rule the
+  default stays `claude-opus-5`. The grader, the cases and the prompt are unchanged. All seventeen notes
+  were read beside their entries; nothing else in them was found that the entry does not support.
+  Found on the way: sixteen of the `claude-opus-5` notes predate the system prompt's sixth rule (added
+  in #4, merged about five hours after they were written), which nothing had said. The registration had called
+  the prompts the same, so the outcome note corrects it, and `docs/limitations.md` says it too. The
+  first run was not repeated under today's prompt. `check_stop_reason` refuses
+  `schema_enforcement_failed`, which the API returns from Claude Opus 5.6 on. `other_runs` sets runs
+  side by side only where cases, prompts, ledger, grader and case file all match. The demo shows the
+  default model's notes only; it had read every committed run, so this one would have replaced the
+  notes on show. The tag: v1.5.0 is on `8aff539` (annotated, once `main`'s CI on it was green on all
+  eight checks; released 2026-12-25 00:20 UTC, the day the changelog already gave). Detection is
+  unchanged.

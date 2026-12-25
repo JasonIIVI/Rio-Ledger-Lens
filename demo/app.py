@@ -37,6 +37,7 @@ if "demo_db" not in st.session_state:
 from ledgerlens.dashboard import page  # noqa: E402
 from ledgerlens.generate import generate_ledger  # noqa: E402
 from ledgerlens.ingest import ledger_identity, load_csv  # noqa: E402
+from ledgerlens.narrate import DEFAULT_MODEL  # noqa: E402
 from ledgerlens.review import ReviewStore  # noqa: E402
 
 BANNER = (
@@ -71,15 +72,17 @@ def prepared() -> Path:
 
 
 def notes(ledger_id: str) -> list[tuple[dict, dict]]:
-    """The committed eval's notes on this ledger. Not the one on an entry whose description the
-    eval replaced: it answers a text this ledger does not hold."""
+    """The committed eval's notes on this ledger, from the model the tool uses by default: a run on
+    another model would show here as a newer version of each. Not the one on an entry whose
+    description the eval replaced: it answers a text this ledger does not hold."""
     evals = ROOT / "evals" / "narratives"
     replaced = {case["entry_id"] for case in json.loads((evals / "cases.json").read_text(encoding="utf-8"))["cases"]
                 if case.get("overrides")}
     rows = [json.loads(line) for path in sorted(evals.glob("runs/*/results.jsonl"))
             for line in path.read_text(encoding="utf-8").splitlines()]
     return [(row, row["narrative"]) for row in rows
-            if row["status"] == "ok" and row["entry_id"] not in replaced
+            if row["status"] == "ok" and row["model"] == DEFAULT_MODEL
+            and row["entry_id"] not in replaced
             and ledger_id == "csv:" + row["ledger_sha256"]]
 
 
