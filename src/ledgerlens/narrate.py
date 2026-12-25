@@ -497,6 +497,11 @@ def check_stop_reason(response: Any, max_tokens: int) -> None:
         raise NarrativeError(f"the model declined to write this narrative (refusal: {category})")
     if stop == "model_context_window_exceeded":
         raise NarrativeError("the request exceeded the model's context window")
+    if stop == "schema_enforcement_failed":
+        # From Claude Opus 5.6 on: a normal response, billed, whose output never matched the
+        # schema. The API says to discard it, whatever it holds.
+        raise NarrativeError("the response never matched the note's schema, so it was discarded; "
+                             "asking again can succeed")
 
 
 def response_model(response: Any) -> str:

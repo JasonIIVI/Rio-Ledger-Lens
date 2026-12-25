@@ -47,6 +47,7 @@ from ledgerlens.narrative_eval import (
     ledger_digest,
     load_cases,
     numbers_in,
+    other_runs,
     refuse_committed_path,
     render_markdown,
     run_eval,
@@ -829,13 +830,72 @@ def test_every_hand_written_case_is_disclosed_and_the_committed_report_is_curren
         assert any(entry_id in note for _, note in CASE_SET_NOTES), entry_id
     rows = [json.loads(line) for line in RUNS_PATH.read_text().splitlines() if line]
     runs_dir = RUNS_PATH.parent.relative_to(REPO)
-    rendered = render_markdown(rows, aggregate(rows), runs_dir=runs_dir, cases=cases)
+    rendered = render_markdown(rows, aggregate(rows), runs_dir=runs_dir, cases=cases,
+                               others=other_runs(RUNS_PATH.parent, rows))
     assert rendered == (REPO / narrative_eval.REPORT_FILE).read_text(encoding="utf-8")
+    assert {r["model"] for r in rows} == {narrate.DEFAULT_MODEL}  # the default's run is the report
     for date, note in CASE_SET_NOTES:
         assert f"- **{date}** - {note}" in rendered
 
 
 RUNS_ROOT_PATH = REPO / narrative_eval.RUNS_ROOT
+
+
+def test_the_opus_5_6_run_is_what_the_model_notes_say_it_is():
+    """The run that decided the default stays: seventeen notes, each asked for once, graded by
+    this checkout's grader, with the one miss the notes name and nothing re-graded since."""
+    path = RUNS_ROOT_PATH / "2026-12-25-claude-opus-5-6"
+    rows = [json.loads(line) for line in (path / "results.jsonl").read_text().splitlines()]
+    cases = load_cases(CASES_PATH)
+    assert [r["entry_id"] for r in rows] == [c.entry_id for c in cases]
+    assert not (path / "errors.jsonl").exists()
+    for r, case in zip(rows, cases):
+        assert (r["model"], r["status"], r["usage"]["requests"]) == ("claude-opus-5-6", "ok", 1)
+        assert r["grader_sha256"] == grader_digest() and "metrics_history" not in r
+        assert r["cases_sha256"] == cases_digest(CASES_PATH)
+        assert grade(r["narrative"], case, r["prompt"]) == r["metrics"], r["entry_id"]
+    missed = [r for r in rows if not r["metrics"]["passed"]]
+    assert [(r["entry_id"], narrative_eval.failed_checks(r)) for r in missed] == [
+        ("JE-2024-005043", ["no_invented_numbers"])]
+    note = narrative_eval.narrative_text(missed[0]["narrative"])
+    assert numbers_in(note) - numbers_in(missed[0]["prompt"]) == {"49.56"}
+
+
+def _write_run(root, name, rows):
+    (root / name).mkdir()
+    (root / name / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_only_a_run_that_differs_by_its_model_is_set_beside_another(tmp_path):
+    rows = [json.loads(line) for line in RUNS_PATH.read_text().splitlines()]
+    here = tmp_path / "2026-01-01-here"
+    _write_run(tmp_path, here.name, rows)
+    assert other_runs(here, rows) == []
+    twin = [{**r, "model": "claude-x"} for r in rows]
+    _write_run(tmp_path, "2026-01-02-claude-x", twin)
+    for name, changed in (
+        ("fewer-cases", twin[:-1]),
+        ("another-prompt", [{**twin[0], "prompt": "p"}, *twin[1:]]),
+        ("another-grader", [{**r, "grader_sha256": "0" * 64} for r in twin]),
+        ("another-case-file", [{**r, "cases_sha256": "0" * 64} for r in twin]),
+        ("another-ledger", [{**r, "ledger_sha256": "0" * 64} for r in twin]),
+        ("two-rows-for-a-case", [*twin, twin[0]]),
+        ("not-rows", [1, 2]),
+        ("rows-of-something-else", [{"a": 1}]),
+    ):
+        _write_run(tmp_path, name, changed)
+    (tmp_path / "damaged").mkdir()
+    (tmp_path / "damaged" / "results.jsonl").write_text("{")
+    found = other_runs(here, rows)
+    assert [name for name, _ in found] == ["2026-01-02-claude-x"]
+    # A run with a case the API failed on is not finished, so nothing is set beside it.
+    assert other_runs(here, [{**rows[0], "status": "error"}, *rows[1:]]) == []
+
+    report = render_markdown(rows, aggregate(rows), runs_dir=here, others=found)
+    missed = "JE-2025-005011: confidence_in_band"
+    assert f"| `2026-01-01-here` (this report) | `claude-opus-5` | 16/17 | {missed} | 7,283 |" in report
+    assert f"| `2026-01-02-claude-x` | `claude-x` | 16/17 | {missed} | 7,283 |" in report
+    assert "## Runs side by side" not in render_markdown(rows, aggregate(rows), runs_dir=here)
 
 
 def test_every_committed_run_was_built_from_the_default_ledger(scored, ledger):

@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from ledgerlens import narrate
+from ledgerlens.narrate import DEFAULT_MODEL
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,7 +101,7 @@ def test_a_click_leaves_the_import_path_as_it_was():
     assert sys.path == before and str(ROOT / "src") in before
 
 
-def test_the_notes_are_the_evals_with_the_day_they_were_written():
+def test_the_notes_are_the_default_models_with_the_day_they_were_written():
     at = visit()
     with closing(sqlite3.connect(at.session_state["demo_db"])) as conn:
         stored = conn.execute("SELECT entry_id, summary, model, generated_at FROM narratives").fetchall()
@@ -108,9 +109,10 @@ def test_the_notes_are_the_evals_with_the_day_they_were_written():
             for line in path.read_text(encoding="utf-8").splitlines()]
     cases = json.loads((ROOT / "evals/narratives/cases.json").read_text(encoding="utf-8"))["cases"]
     altered = {case["entry_id"] for case in cases if case.get("overrides")}
+    assert {r["model"] for r in rows} > {DEFAULT_MODEL}  # a run on another model is committed too
     assert altered and sorted(stored) == sorted(
         (r["entry_id"], r["narrative"]["summary"], r["model"], r["graded_at"])
-        for r in rows if r["entry_id"] not in altered)
+        for r in rows if r["entry_id"] not in altered and r["model"] == DEFAULT_MODEL)
     # the first thing a visitor sees is an entry with its note
     assert any(re.search(r"Written by claude.* at 2026-09-2\d", c.value) for c in at.caption)
 

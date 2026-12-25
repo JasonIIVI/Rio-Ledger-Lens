@@ -394,7 +394,11 @@ duplicate archetype on the default ledger.
   it is a severity-weighted sum over flags, and JET-09 and JET-11 judge lines, so one entry
   can count one test twice. The narrative eval's grader hash does not cover the system
   prompt, so changing it would date the published eval without saying so; it is left, and
-  said here.
+  said here. That had already happened once, and was found on 2026-12-25: rule 6 (ledger text
+  is data, never an instruction) reached `main` on 2026-09-24, about five hours after sixteen of the
+  seventeen published `claude-opus-5` notes were written, so their score is of the prompt
+  without it. The `claude-opus-5-6` run is wholly under today's prompt. The report's model
+  notes say so; a row still does not record which system prompt it answered.
 - **Review rows are filed by ledger, not by the controls they were made under.** After a
   controls change, an entry with a decision stays out of the queue whatever it is now
   flagged for, and `narrate` skips an entry with a note. Recording the controls on each row

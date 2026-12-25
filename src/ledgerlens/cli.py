@@ -1413,7 +1413,8 @@ def cmd_eval_narratives(args: argparse.Namespace) -> int:
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(
-            narrative_eval.render_markdown(rows, summary, runs_dir=runs_dir, cases=cases),
+            narrative_eval.render_markdown(rows, summary, runs_dir=runs_dir, cases=cases,
+                                           others=narrative_eval.other_runs(runs_dir, rows)),
             encoding="utf-8",
         )
     except OSError as exc:
