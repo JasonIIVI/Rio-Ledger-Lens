@@ -87,7 +87,7 @@ def test_review_columns_show_the_note_the_reviewer_saw(ledger, labels, tmp_path)
     # Decided against the first note, which was then rewritten.
     seen = store.save_narrative(top, _note("A round-thousand manual entry."), model="claude-test")
     store.record(Decision(top, "escalate", "ana", "needs a senior", narrative_id=seen))
-    store.save_narrative(top, _note("Rewritten after the decision.", "low"), model="claude-test")
+    store.save_narrative(top, _note("Rewritten after the decision.", "low"), model="claude-later")
     # Narrated twice, never decided: the latest note is the right one to show.
     store.save_narrative(second, _note("First draft."))
     newest = store.save_narrative(second, _note("Latest draft."))
@@ -105,8 +105,9 @@ def test_review_columns_show_the_note_the_reviewer_saw(ledger, labels, tmp_path)
     wb = openpyxl.load_workbook(path)
     ws = wb["Exceptions"]
     header = [c.value for c in ws[1]]
-    for col in ("narrative_id", "narrative", "narrative_confidence", "narrative_superseded",
-                "narrative_seen_by_reviewer", "decision", "reviewer", "note"):
+    for col in ("narrative_id", "narrative", "narrative_confidence", "narrative_model",
+                "narrative_generated_at", "narrative_superseded", "narrative_seen_by_reviewer",
+                "decision", "reviewer", "note"):
         assert col in header
     rows = {r[header.index("entry_id")]: r for r in ws.iter_rows(min_row=2, values_only=True)}
     col = header.index
@@ -115,18 +116,24 @@ def test_review_columns_show_the_note_the_reviewer_saw(ledger, labels, tmp_path)
     assert rows[top][col("narrative_id")] == seen
     assert rows[top][col("narrative")] == "A round-thousand manual entry."
     assert rows[top][col("narrative_confidence")] == "medium"
+    assert rows[top][col("narrative_model")] == "claude-test"  # wrote the text shown; not claude-later
+    assert rows[top][col("narrative_generated_at")] == store.narrative_by_id(seen)["generated_at"]
     assert rows[top][col("narrative_superseded")] is True
     assert rows[top][col("narrative_seen_by_reviewer")] == "yes"
 
     assert rows[second][col("decision")] is None
     assert rows[second][col("narrative_id")] == newest
     assert rows[second][col("narrative")] == "Latest draft."
+    # stored with no model: said, in the dashboard's words, so it does not read as no note
+    assert rows[second][col("narrative_model")] == "unknown model"
     assert rows[second][col("narrative_superseded")] is False
     assert rows[second][col("narrative_seen_by_reviewer")] in (None, "")
 
     assert rows[third][col("decision")] == "dismiss"
     assert rows[third][col("narrative_id")] is None
     assert rows[third][col("narrative")] is None
+    assert rows[third][col("narrative_model")] is None
+    assert rows[third][col("narrative_generated_at")] is None
     assert rows[third][col("narrative_superseded")] is False
     assert rows[third][col("narrative_seen_by_reviewer")] in (None, "")
 
@@ -140,6 +147,31 @@ def test_review_columns_show_the_note_the_reviewer_saw(ledger, labels, tmp_path)
 
     summary = " ".join(str(c.value) for row in wb["Summary"].iter_rows() for c in row if c.value)
     assert "Decisions recorded" in summary
+
+
+def test_the_methodology_says_an_ai_wrote_the_notes_only_where_one_is_shown(ledger, labels, tmp_path):
+    from ledgerlens.report import NOTES_NOTE
+    from ledgerlens.review import Decision, ReviewStore
+
+    def methodology(**given):
+        path, _ = _workpaper(ledger, labels, tmp_path, **given)
+        sheet = openpyxl.load_workbook(path)["Methodology"]
+        return " ".join(" ".join(str(c.value) for row in sheet.iter_rows() for c in row if c.value).split())
+
+    store = ReviewStore(tmp_path / "review.sqlite", "csv:test")
+    flags = jets.run_all(ledger)
+    scored = jets.score_entries(ledger, flags)
+    top = scored[scored["risk_score"] > 0]["entry_id"].iloc[0]
+    quiet = scored[scored["risk_score"] == 0]["entry_id"].iloc[0]
+    assert "AI model" in NOTES_NOTE and "narrative_model" in NOTES_NOTE
+
+    assert NOTES_NOTE not in methodology()
+    store.record(Decision(top, "dismiss", "ana"))
+    store.save_narrative(quiet, _note("On an entry this workpaper does not list."), model="claude-test")
+    assert NOTES_NOTE not in methodology(store=store)
+    store.save_narrative(top, _note("Listed."), model="claude-test")
+    text = methodology(store=store)
+    assert text.index(NOTES_NOTE) < text.index("Limitations")
 
 
 def test_summary_names_the_ledger_and_counts_other_ledgers(ledger, labels, tmp_path):

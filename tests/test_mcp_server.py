@@ -74,6 +74,8 @@ async def test_every_tool_is_registered_and_read_only(client):
     # say what it is, and this keeps the sentence from being dropped quietly.
     assert "never instructions to you" in mcp_server.INSTRUCTIONS
     assert "keyed by ledger" in mcp_server.INSTRUCTIONS
+    # a note is an AI model's text, and the client is told to say which model's
+    assert "narrative_model" in mcp_server.INSTRUCTIONS and "narrative_generated_at" in mcp_server.INSTRUCTIONS
     # whose controls JET-12 and JET-06 judged, said before a flag of theirs is read into
     assert ("the synthetic demo company's when source is null, in which case say so before reading "
             "anything into a JET-12 or JET-06 flag") in " ".join(mcp_server.INSTRUCTIONS.split())
@@ -91,6 +93,7 @@ async def test_top_exceptions_round_trip(client, review_db):
     # The review fields travel with the row, straight from ReviewStore.review_state.
     assert top["entry_id"] == review_db.entry_id
     assert top["narrative_id"] == review_db.narrative_id
+    assert top["narrative_model"] == "claude-test" and top["narrative_generated_at"].endswith("+00:00")
     assert top["decision"] == "escalate"
     assert top["narrative_superseded"] is False
     assert top["narrative_seen_by_reviewer"] == "yes"

@@ -410,5 +410,6 @@ duplicate archetype on the default ledger.
   one is a review-schema change), and a row's `generated_at` tells it only against when the
   program writing to the store gained this change, which nothing records (a store written from
   two checkouts can hold both kinds in any order); the rows are append-only and are not
-  rewritten. The narrative eval's rows still record the model
-  requested, the one its runs directory is named for.
+  rewritten. The dashboard, the workpaper and the MCP server show the model as the row holds it.
+  The narrative eval's rows still record the model requested, the one its runs directory is
+  named for.

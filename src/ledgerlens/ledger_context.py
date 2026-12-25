@@ -52,8 +52,9 @@ FLAG_COLUMNS = ("test_id", "test_name", "severity", "reason")
 DECISION_COLUMNS = ("decided_at", "decision", "reviewer", "note", "narrative_id")
 #: What each entry row carries from the review store, straight from
 #: ReviewStore.review_state (see there for what the narrative fields mean).
-REVIEW_FIELDS = ("narrative_id", "narrative_summary", "narrative_confidence", "decision",
-                 "reviewer", "narrative_superseded", "narrative_seen_by_reviewer")
+REVIEW_FIELDS = ("narrative_id", "narrative_summary", "narrative_confidence", "narrative_model",
+                 "narrative_generated_at", "decision", "reviewer", "narrative_superseded",
+                 "narrative_seen_by_reviewer")
 
 #: The two tiers relate in one of these ways; see model.combine.
 AGREEMENTS = ("both", "rules only", "model only", "neither")
@@ -202,6 +203,7 @@ class LedgerContext:
 
         Straight from ReviewStore.review_state, which the workpaper reads too:
         the note shown is the version the decision recorded (else the latest),
+        narrative_model / narrative_generated_at say what wrote it and when,
         and narrative_superseded / narrative_seen_by_reviewer say how the two
         relate, so the model never presents a later note as what the reviewer
         decided on. The latest note and every version are in explain_entry.

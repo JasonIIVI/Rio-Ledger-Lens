@@ -117,7 +117,7 @@ def test_review_data_is_read_but_a_database_is_never_created(small_ledger, tmp_p
     # reachable, and the rows say the decision was made against an earlier one.
     newer = store.save_narrative(entry_id, {"summary": "s2", "why_flagged": "w",
                                             "evidence_to_request": ["e"],
-                                            "suggested_control": "c", "confidence": "low"}, model="m")
+                                            "suggested_control": "c", "confidence": "low"}, model="m2")
     detail = context.explain_entry(entry_id)
     assert detail["narrative"]["id"] == newer
     assert [v["id"] for v in detail["narrative_history"]] == [seen, newer]
@@ -129,6 +129,8 @@ def test_review_data_is_read_but_a_database_is_never_created(small_ledger, tmp_p
     top = context.top_exceptions(limit=1)["entries"][0]
     assert top["narrative_summary"] == "s"
     assert top["narrative_id"] == seen
+    assert top["narrative_model"] == "m"  # what wrote the note shown, not the rewrite
+    assert top["narrative_generated_at"] == detail["narrative_history"][0]["generated_at"]
     assert top["narrative_superseded"] is True
     assert top["narrative_seen_by_reviewer"] == "yes"
 
@@ -153,6 +155,7 @@ def test_review_data_is_read_but_a_database_is_never_created(small_ledger, tmp_p
     untouched = context.search_entries(limit=200)["entries"]
     blank = next(r for r in untouched if r["entry_id"] not in (entry_id, second))
     assert blank["decision"] is None and blank["narrative_id"] is None
+    assert blank["narrative_model"] is None and blank["narrative_generated_at"] is None
     assert blank["narrative_superseded"] is False and blank["narrative_seen_by_reviewer"] == ""
 
 
